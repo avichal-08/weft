@@ -29,7 +29,10 @@ function Outcome({ run }: { run: Run }) {
   if (run.status === 'succeeded') return null;
   if (run.kind === 'chat') {
     return (
-      <p role="status" className="flex items-center gap-2 rounded-xl border border-warn/25 bg-warn-soft px-3.5 py-2.5 text-sm text-warn">
+      <p
+        role="status"
+        className="flex items-center gap-2 rounded-xl border border-warn/25 bg-warn-soft px-3.5 py-2.5 text-sm text-warn"
+      >
         <CircleAlert className="size-4 shrink-0" />
         {run.failureDetail ?? 'This reply did not finish.'}
       </p>
