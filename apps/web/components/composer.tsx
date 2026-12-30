@@ -5,7 +5,7 @@ import { useActionState, useEffect, useRef, useState } from 'react';
 import { cancelRunAction, sendMessageAction } from '@/app/actions';
 import { ModeToggle } from '@/components/mode-toggle';
 import { useShowPendingTurn } from '@/components/pending-turn';
-import type { FormState, RunMode } from '@/lib/types';
+import type { FormState, RunMode, SessionKind } from '@/lib/types';
 
 export function grow(el: HTMLTextAreaElement | null) {
   if (!el) return;
@@ -15,11 +15,13 @@ export function grow(el: HTMLTextAreaElement | null) {
 
 export function Composer({
   sessionId,
+  kind,
   activeRunId,
   model,
   defaultMode,
 }: {
   sessionId: string;
+  kind: SessionKind;
   activeRunId: string | null;
   model: string | null;
   defaultMode: RunMode;
@@ -81,7 +83,9 @@ export function Composer({
           }}
         />
         <div className="flex items-center justify-between gap-3 px-3 pb-2.5">
-          <ModeToggle mode={mode} onChange={setMode} disabled={busy || pending} />
+          {kind === 'coding' && (
+            <ModeToggle mode={mode} onChange={setMode} disabled={busy || pending} />
+          )}
           <span className="mr-auto min-w-0 truncate text-xs">
             {state.error ? (
               <span className="text-bad">{state.error}</span>
@@ -113,9 +117,11 @@ export function Composer({
         </div>
       </form>
       <p className="mt-2 text-center text-[11px] text-faint">
-        {mode === 'ask'
-          ? "Ask mode is read-only: weft answers from the code and won't change files."
-          : 'weft works in an isolated sandbox.'}{' '}
+        {kind === 'chat'
+          ? ''
+          : mode === 'ask'
+            ? "Ask mode is read-only: weft answers from the code and won't change files."
+            : 'weft works in an isolated sandbox.'}{' '}
         Enter to send · Shift+Enter for a new line
       </p>
     </div>

@@ -27,6 +27,14 @@ function Outcome({ run }: { run: Run }) {
     );
   }
   if (run.status === 'succeeded') return null;
+  if (run.kind === 'chat') {
+    return (
+      <p role="status" className="flex items-center gap-2 rounded-xl border border-warn/25 bg-warn-soft px-3.5 py-2.5 text-sm text-warn">
+        <CircleAlert className="size-4 shrink-0" />
+        {run.failureDetail ?? 'This reply did not finish.'}
+      </p>
+    );
+  }
   const why =
     run.failureKind === 'tests_failed'
       ? 'The tests still fail after this change'
@@ -134,8 +142,14 @@ function latestDiff(turns: Run[]): string | null {
   return null;
 }
 
-export async function ChatView({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export async function ChatView({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [{ id }, { enqueueFailed }] = await Promise.all([params, searchParams]);
   const res = await getSession(id);
   if (!res.ok) {
     if (res.status === 404 || res.status === 400) notFound();
@@ -145,19 +159,20 @@ export async function ChatView({ params }: { params: Promise<{ id: string }> }) 
   const traces = await Promise.all(session.turns.map(runEventsFor));
   const last = session.turns.at(-1);
   const activeRunId = last && ACTIVE.includes(last.status) ? last.id : null;
-  const diff = latestDiff(session.turns);
+  const repoUrl = session.kind === 'coding' ? session.repoUrl : null;
+  const diff = repoUrl ? latestDiff(session.turns) : null;
   const lastCommit = session.commits.at(-1);
   const committed = lastCommit
     ? (session.turns.find((t) => t.turn === lastCommit.turn)?.diff ?? '')
     : '';
-  const work = session.turns.filter((t) => t.mode !== 'ask').at(-1);
+  const work = repoUrl ? session.turns.filter((t) => t.mode !== 'ask').at(-1) : undefined;
   const uncommitted = work?.status === 'succeeded' && !!work.diff && work.diff !== committed;
   const files = diff ? parseDiff(diff) : [];
 
   return (
     <ChatShell
       title={session.title}
-      repo={repoName(session.repoUrl)}
+      repo={repoUrl ? repoName(repoUrl) : ''}
       branch={session.baseRef}
       working={activeRunId !== null}
       stats={{
@@ -165,14 +180,16 @@ export async function ChatView({ params }: { params: Promise<{ id: string }> }) 
         additions: files.reduce((n, f) => n + f.additions, 0),
         deletions: files.reduce((n, f) => n + f.deletions, 0),
       }}
-      changes={<Changes diff={diff} commits={session.commits} repoUrl={session.repoUrl} />}
+      changes={repoUrl && <Changes diff={diff} commits={session.commits} repoUrl={repoUrl} />}
       publish={
-        <ShipControls
-          session={session}
-          working={activeRunId !== null}
-          uncommitted={uncommitted}
-          findings={work?.checks ?? []}
-        />
+        repoUrl && (
+          <ShipControls
+            session={session}
+            working={activeRunId !== null}
+            uncommitted={uncommitted}
+            findings={work?.checks ?? []}
+          />
+        )
       }
     >
       <AutoRefresh
@@ -195,7 +212,14 @@ export async function ChatView({ params }: { params: Promise<{ id: string }> }) 
             })}
             <PendingTurn />
           </ol>
+          {last?.status === 'queued' && last.id === enqueueFailed && (
+            <p role="status" className="mt-4 rounded-lg border border-line p-3 text-sm text-bad">
+              Your message was saved. The queue could not confirm delivery. If it stays queued,
+              select Stop to cancel it before sending again.
+            </p>
+          )}
           <Composer
+            kind={session.kind}
             sessionId={session.id}
             activeRunId={activeRunId}
             model={session.config.model ?? null}

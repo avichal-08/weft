@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, lt, sql } from 'drizzle-orm';
 import { runs } from './schema.ts';
 import type {
   CompleteRunInput,
@@ -12,13 +12,26 @@ import type {
 const ACTIVE = ['queued', 'running'] as const;
 
 export async function createRun(db: Db, input: CreateRunInput): Promise<Run> {
-  const [run] = await db.insert(runs).values(input).returning();
+  const [run] = await db
+    .insert(runs)
+    .values({ ...input, kind: 'coding' })
+    .returning();
   return run!;
 }
 
 export async function getRun(db: Db, id: string): Promise<Run | undefined> {
   const [run] = await db.select().from(runs).where(eq(runs.id, id));
   return run;
+}
+
+export async function listChatHistory(db: Db, sessionId: string, turn: number, limit: number) {
+  const prior = await db
+    .select({ task: runs.task, summary: runs.summary })
+    .from(runs)
+    .where(and(eq(runs.sessionId, sessionId), lt(runs.turn, turn), eq(runs.status, 'succeeded')))
+    .orderBy(desc(runs.turn))
+    .limit(limit);
+  return prior.reverse();
 }
 
 export async function listRuns(db: Db, opts: ListRunsOptions = {}): Promise<Run[]> {

@@ -32,9 +32,10 @@ export async function handlePublish(deps: PublishJobDeps, job: PublishJobData): 
   const { db } = deps;
   const { sessionId } = job;
   const log = (line: string) => deps.log?.(`publish ${sessionId.slice(0, 8)} ${line}`);
+  const before = await getSession(db, sessionId);
+  if (!before?.repoUrl || before.kind !== 'coding') return;
   await setPublishState(db, sessionId, 'pushing');
   try {
-    const before = (await getSession(db, sessionId))!;
     const ref = parseRepo(before.repoUrl);
     const opening = job.openPullRequest && !before.prNumber && ref && deps.github;
     const text = opening

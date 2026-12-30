@@ -18,6 +18,8 @@ export type ApiResult<T> = { ok: true; data: T } | { ok: false; status: number; 
 
 export type ApiError = {
   error?: string;
+  session?: Session;
+  run?: Run;
   message?: string;
   issues?: { path: string; message: string }[];
 };
@@ -90,7 +92,7 @@ export const createCommit = (id: string, message: string) =>
   });
 export const publishSession = (id: string) =>
   call<{ session: Session }>(`/sessions/${id}/publish`, { method: 'POST' });
-export const sendMessage = (id: string, message: string, mode: RunMode) =>
+export const sendMessage = (id: string, message: string, mode?: RunMode) =>
   call<{ run: Run }>(`/sessions/${id}/messages`, {
     method: 'POST',
     body: JSON.stringify({ message, mode }),

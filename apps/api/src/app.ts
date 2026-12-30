@@ -178,7 +178,10 @@ export function createApp(deps: AppDeps): Express {
 
   app.post('/sessions', async (req, res) => {
     const body = createSessionBody.parse(req.body);
-    const { session, run } = await createSession(deps.db, definedOnly(body));
+    const { session, run } = await createSession(
+      deps.db,
+      body.kind === 'chat' ? body : definedOnly(body),
+    );
     if (!(await enqueueOr503(run.id))) {
       res.status(503).json({ error: 'queue_unavailable', session, run });
       return;
@@ -208,6 +211,10 @@ export function createApp(deps: AppDeps): Express {
       res.status(404).json({ error: 'not_found' });
       return;
     }
+    if (session.kind === 'chat') {
+      res.status(409).json({ error: 'coding_only', message: 'This action requires a repository.' });
+      return;
+    }
     const why = commitRefusal(session);
     if (why) {
       res.status(409).json({ error: 'nothing_to_commit', message: why });
@@ -223,6 +230,10 @@ export function createApp(deps: AppDeps): Express {
     const session = await getSession(deps.db, id);
     if (!session) {
       res.status(404).json({ error: 'not_found' });
+      return;
+    }
+    if (session.kind === 'chat') {
+      res.status(409).json({ error: 'coding_only', message: 'This action requires a repository.' });
       return;
     }
     const why = commitRefusal(session);
@@ -246,6 +257,10 @@ export function createApp(deps: AppDeps): Express {
       res.status(404).json({ error: 'not_found' });
       return;
     }
+    if (session.kind === 'chat') {
+      res.status(409).json({ error: 'coding_only', message: 'This action requires a repository.' });
+      return;
+    }
     const refusal = pullRequestRefusal(session);
     if (refusal) {
       res.status(409).json(refusal);
@@ -267,6 +282,12 @@ export function createApp(deps: AppDeps): Express {
     const { message, mode } = sendMessageBody.parse(req.body);
     const result = await addTurn(deps.db, id, message, mode);
     if (!result.ok) {
+      if (result.reason === 'invalid_mode') {
+        res
+          .status(400)
+          .json({ error: 'invalid_mode', message: 'Code and Ask require a repository.' });
+        return;
+      }
       res
         .status(result.reason === 'busy' ? 409 : 404)
         .json(

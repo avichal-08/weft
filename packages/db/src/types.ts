@@ -42,6 +42,8 @@ export type PhaseTiming = { phase: string; ms: number };
 
 export type PublishState = 'queued' | 'pushing' | 'pushed' | 'failed';
 
+export type SessionKind = Run['kind'];
+
 export type RunMode = 'code' | 'ask';
 
 export type RunEvent = typeof runEvents.$inferSelect;
@@ -63,13 +65,12 @@ export type ListRunEventsOptions = {
 export type Session = typeof sessions.$inferSelect;
 
 export type CreateSessionInput = {
-  repoUrl: string;
   message: string;
-  baseRef?: string;
-  testCommand?: string;
   config?: Record<string, unknown>;
-  mode?: RunMode;
-};
+} & (
+  | { kind: 'chat'; repoUrl?: never; baseRef?: never; testCommand?: never; mode?: never }
+  | { kind?: 'coding'; repoUrl: string; baseRef?: string; testCommand?: string; mode?: RunMode }
+);
 
 export type SessionSummary = Session & {
   turns: number;
@@ -80,4 +81,5 @@ export type Commit = typeof commits.$inferSelect;
 
 export type SessionWithTurns = Session & { turns: Run[]; commits: Commit[] };
 
-export type AddTurnResult = { ok: true; run: Run } | { ok: false; reason: 'not_found' | 'busy' };
+export type AddTurnResult =
+  { ok: true; run: Run } | { ok: false; reason: 'not_found' | 'busy' | 'invalid_mode' };

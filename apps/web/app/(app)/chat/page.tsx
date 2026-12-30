@@ -12,7 +12,7 @@ export default function NewChat() {
             What should we work on?
           </h1>
           <p className="max-w-md text-[15px] leading-7 text-muted">
-            Point weft at a GitHub repository, then ask a question or describe a change.
+            Start a conversation or connect a GitHub repository.
           </p>
         </div>
         <NewChatForm />

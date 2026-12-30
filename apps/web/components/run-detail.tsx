@@ -43,7 +43,8 @@ export async function RunDetail({ params }: { params: Promise<{ id: string }> })
             {run.task}
           </h1>
           <p className="mt-1 font-mono text-xs break-all text-muted sm:text-sm">
-            {repoName(run.repoUrl)} · {run.testCommand}
+            {run.repoUrl ? repoName(run.repoUrl) : 'Chat'}
+            {run.testCommand ? ' · ' + run.testCommand : ''}
             {run.config.model ? ` · ${run.config.model}` : ''}
           </p>
         </div>
@@ -95,7 +96,7 @@ export async function RunDetail({ params }: { params: Promise<{ id: string }> })
         </section>
       )}
 
-      {run.diff !== null && (
+      {run.kind === 'coding' && run.diff !== null && (
         <section>
           <h2 className="mb-2 text-sm font-semibold">Diff</h2>
           <DiffView diff={run.diff} />

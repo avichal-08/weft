@@ -37,7 +37,7 @@ async function SessionList() {
               key={s.id}
               href={`/sessions/${s.id}`}
               title={s.title}
-              repo={repoName(s.repoUrl).split('/').at(-1) ?? ''}
+              repo={s.repoUrl ? (repoName(s.repoUrl).split('/').at(-1) ?? '') : 'Chat'}
               when={ago(s.updatedAt)}
               status={s.lastStatus}
             />

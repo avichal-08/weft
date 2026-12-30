@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useActionState, useRef, useState } from 'react';
 import { createSessionAction } from '@/app/actions';
-import type { FormState, RunMode } from '@/lib/types';
+import type { FormState, RunMode, SessionKind } from '@/lib/types';
 import { grow } from './composer';
 import { ModeToggle } from './mode-toggle';
 
@@ -45,6 +45,8 @@ const modeFrom = (mode: string | undefined): RunMode => (mode === 'ask' ? 'ask' 
 
 export function NewChatForm() {
   const [state, action, pending] = useActionState<FormState, FormData>(createSessionAction, {});
+  const [kind, setKind] = useState<SessionKind>('coding');
+  const coding = kind === 'coding';
   const [options, setOptions] = useState(false);
   const [mode, setMode] = useState<RunMode>(modeFrom(state.fields?.mode));
   const message = useRef<HTMLTextAreaElement>(null);
@@ -52,36 +54,65 @@ export function NewChatForm() {
 
   return (
     <form action={action} className="grid grid-cols-1 gap-4">
+      <fieldset className="flex justify-center gap-2" disabled={pending}>
+        <legend className="sr-only">Conversation type</legend>
+        <label className="flex items-center gap-2 rounded-full border border-line px-3 py-1.5 text-sm">
+          <input
+            type="radio"
+            name="kind"
+            value="chat"
+            checked={!coding}
+            onChange={() => setKind('chat')}
+          />
+          Chat without a repository
+        </label>
+        <label className="flex items-center gap-2 rounded-full border border-line px-3 py-1.5 text-sm">
+          <input
+            type="radio"
+            name="kind"
+            value="coding"
+            checked={coding}
+            onChange={() => setKind('coding')}
+          />
+          Work with a repository
+        </label>
+      </fieldset>
       <div className="relative">
         <div className="pointer-events-none absolute -inset-px rounded-[22px] bg-gradient-to-b from-accent/35 via-line-strong to-line" />
         <div className="relative rounded-[21px] bg-surface shadow-card transition focus-within:ring-4 focus-within:ring-accent-soft">
-          <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
-            <label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg bg-surface-2 px-2.5 py-1.5">
-              <FolderGit2 className="size-4 shrink-0 text-muted" />
-              <input
-                name="repoUrl"
-                placeholder="https://github.com/you/repo"
-                defaultValue={f.repoUrl}
-                required
-                className="min-w-0 flex-1 bg-transparent font-mono text-[13px] outline-none placeholder:text-faint"
-              />
-            </label>
-            <label className="flex w-40 items-center gap-2 rounded-lg bg-surface-2 px-2.5 py-1.5">
-              <GitBranch className="size-4 shrink-0 text-muted" />
-              <input
-                name="baseRef"
-                placeholder="main"
-                defaultValue={f.baseRef}
-                className="min-w-0 flex-1 bg-transparent font-mono text-[13px] outline-none placeholder:text-faint"
-              />
-            </label>
-          </div>
+          {coding && (
+            <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
+              <label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg bg-surface-2 px-2.5 py-1.5">
+                <FolderGit2 className="size-4 shrink-0 text-muted" />
+                <input
+                  name="repoUrl"
+                  placeholder="https://github.com/you/repo"
+                  defaultValue={f.repoUrl}
+                  required
+                  className="min-w-0 flex-1 bg-transparent font-mono text-[13px] outline-none placeholder:text-faint"
+                />
+              </label>
+              <label className="flex w-40 items-center gap-2 rounded-lg bg-surface-2 px-2.5 py-1.5">
+                <GitBranch className="size-4 shrink-0 text-muted" />
+                <input
+                  name="baseRef"
+                  placeholder="main"
+                  defaultValue={f.baseRef}
+                  className="min-w-0 flex-1 bg-transparent font-mono text-[13px] outline-none placeholder:text-faint"
+                />
+              </label>
+            </div>
+          )}
           <textarea
             ref={message}
             name="message"
             rows={3}
             placeholder={
-              mode === 'ask' ? 'Ask about the code…' : 'Ask about the code, or describe a change…'
+              !coding
+                ? 'Message weft…'
+                : mode === 'ask'
+                  ? 'Ask about the code…'
+                  : 'Ask about the code, or describe a change…'
             }
             defaultValue={f.message}
             required
@@ -96,7 +127,7 @@ export function NewChatForm() {
           />
           <div className="flex items-center justify-between gap-3 px-3 pt-1 pb-3">
             <div className="flex items-center gap-2">
-              <ModeToggle mode={mode} onChange={setMode} disabled={pending} />
+              {coding && <ModeToggle mode={mode} onChange={setMode} disabled={pending} />}
               <button
                 type="button"
                 onClick={() => setOptions((o) => !o)}
@@ -119,12 +150,14 @@ export function NewChatForm() {
           <div
             className={`${options ? 'grid' : 'hidden'} gap-3 border-t border-line px-3 py-3 sm:grid-cols-3`}
           >
-            <input
-              name="testCommand"
-              placeholder="Test command, e.g. npm test"
-              defaultValue={f.testCommand}
-              className={field}
-            />
+            {coding && (
+              <input
+                name="testCommand"
+                placeholder="Test command, e.g. npm test"
+                defaultValue={f.testCommand}
+                className={field}
+              />
+            )}
             <select name="provider" defaultValue={f.provider ?? ''} className={field}>
               <option value="">Default provider</option>
               <option value="gemini">Gemini</option>
@@ -141,37 +174,39 @@ export function NewChatForm() {
           </div>
         </div>
       </div>
-      <div className="grid gap-2.5 sm:grid-cols-2">
-        {SUGGESTIONS.map(({ Icon, title, prompt, mode: suggested }) => (
-          <button
-            key={title}
-            type="button"
-            onClick={() => {
-              if (!message.current) return;
-              message.current.value = prompt;
-              setMode(suggested);
-              message.current.focus();
-              grow(message.current);
-            }}
-            className="group flex items-start gap-3 rounded-2xl border border-line bg-surface/60 p-3.5 text-left backdrop-blur transition hover:border-line-strong hover:bg-surface"
-          >
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-line bg-surface-2 text-muted transition group-hover:text-accent">
-              <Icon className="size-4" />
-            </span>
-            <span className="grid grid-cols-1 gap-0.5">
-              <span className="flex items-center gap-2 text-[13px] font-medium">
-                {title}
-                {suggested === 'ask' && (
-                  <span className="rounded-full bg-surface-2 px-1.5 py-px text-[10px] font-normal text-faint">
-                    Ask
-                  </span>
-                )}
+      {coding && (
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          {SUGGESTIONS.map(({ Icon, title, prompt, mode: suggested }) => (
+            <button
+              key={title}
+              type="button"
+              onClick={() => {
+                if (!message.current) return;
+                message.current.value = prompt;
+                setMode(suggested);
+                message.current.focus();
+                grow(message.current);
+              }}
+              className="group flex items-start gap-3 rounded-2xl border border-line bg-surface/60 p-3.5 text-left backdrop-blur transition hover:border-line-strong hover:bg-surface"
+            >
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-line bg-surface-2 text-muted transition group-hover:text-accent">
+                <Icon className="size-4" />
               </span>
-              <span className="text-xs text-muted">{prompt}</span>
-            </span>
-          </button>
-        ))}
-      </div>
+              <span className="grid grid-cols-1 gap-0.5">
+                <span className="flex items-center gap-2 text-[13px] font-medium">
+                  {title}
+                  {suggested === 'ask' && (
+                    <span className="rounded-full bg-surface-2 px-1.5 py-px text-[10px] font-normal text-faint">
+                      Ask
+                    </span>
+                  )}
+                </span>
+                <span className="text-xs text-muted">{prompt}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
     </form>
   );
 }

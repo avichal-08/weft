@@ -14,6 +14,7 @@ import {
 import { emptyUsage, LLMError, withRetry } from '@weft/llm';
 import type { LiveMessage, LivePhase } from '@weft/queue';
 import { createSandbox, imageId, type ExecResult, type Sandbox } from '@weft/sandbox';
+import { executeChat } from './chat.ts';
 import { CloneError, cloneRepo, type Checkout } from './clone.ts';
 import { buildHistory, latestDiff } from './history.ts';
 import {
@@ -147,7 +148,7 @@ export async function executeRun(deps: WorkerDeps, runId: string): Promise<RunOu
       timings,
       ...outcome,
     });
-    live({ kind: 'end', attempt });
+    if (recorded) live({ kind: 'end', attempt });
     return { kind: 'completed', status: outcome.status, recorded };
   };
 
@@ -174,7 +175,31 @@ export async function executeRun(deps: WorkerDeps, runId: string): Promise<RunOu
     });
   };
 
+  const createLLM = () =>
+    withRetry(deps.createLLM(config), {
+      ...deps.retry,
+      onRetry: ({ attempt, delayMs, error }) => log(describeRetry(attempt, delayMs, error)),
+    });
+
   try {
+    if (run.kind === 'chat') {
+      phase('agent');
+      const outcome = await timed('agent', () =>
+        executeChat({
+          db,
+          run,
+          createLLM,
+          signal: abort.signal,
+          onEvent,
+          ...(deps.live ? { onText: (event) => text.push(1, event) } : {}),
+        }),
+      );
+      return await finish(outcome);
+    }
+
+    const { repoUrl, mode } = run;
+    if (repoUrl === null || mode === null)
+      throw new Error('coding run is missing its repository or mode');
     const previous =
       run.sessionId && run.turn && run.turn > 1
         ? ((await getSession(db, run.sessionId))?.turns ?? []).filter((t) => t.turn! < run.turn!)
@@ -187,7 +212,7 @@ export async function executeRun(deps: WorkerDeps, runId: string): Promise<RunOu
       phase('sandbox', 'resume');
       const entry = resumed;
       const stale = await timed('resume', () =>
-        stillUsable(entry, base, run.repoUrl, run.baseRef, allowFileRepos),
+        stillUsable(entry, base, repoUrl, run.baseRef, allowFileRepos),
       );
       if (stale) {
         log(`resume: starting fresh, the kept sandbox can't be used because ${stale}`);
@@ -222,18 +247,16 @@ export async function executeRun(deps: WorkerDeps, runId: string): Promise<RunOu
       log(`resume: continuing in the sandbox kept from the previous turn`);
     } else {
       phase('clone');
-      checkout = await timed('clone', () =>
-        cloneRepo(run.repoUrl, run.baseRef, { allowFileRepos }),
-      );
+      checkout = await timed('clone', () => cloneRepo(repoUrl, run.baseRef, { allowFileRepos }));
       const { dir } = checkout;
       const baseId = deps.installCache ? await imageId(deps.sandboxImage) : null;
-      const detect = () => depsAfter(dir, base, baseId ? { repoUrl: run.repoUrl, baseId } : null);
+      const detect = () => depsAfter(dir, base, baseId ? { repoUrl: repoUrl, baseId } : null);
       const { plan, key } = await (baseId ? timed('cacheKey', detect) : detect());
       const cache = key ? deps.installCache! : null;
       const hit: CacheHit | null = cache && key ? await cache.lookup(key) : null;
       const near =
         plan && cache && baseId && !hit && INCREMENTAL[plan.manager]
-          ? await cache.nearest({ repoUrl: run.repoUrl, base: baseId, manager: plan.manager })
+          ? await cache.nearest({ repoUrl: repoUrl, base: baseId, manager: plan.manager })
           : null;
       env = { plan, key, baseId, depsPrint: '', createdAt: Date.now() };
 
@@ -263,7 +286,7 @@ export async function executeRun(deps: WorkerDeps, runId: string): Promise<RunOu
         log(`setup: restored in ${seconds(timings.at(-1)!.ms)}s, no network`);
         build = {
           key,
-          origin: { repoUrl: run.repoUrl, base: baseId, manager: plan.manager, depth: 0 },
+          origin: { repoUrl: repoUrl, base: baseId, manager: plan.manager, depth: 0 },
         };
       } else if (plan) {
         let depth = 0;
@@ -292,7 +315,7 @@ export async function executeRun(deps: WorkerDeps, runId: string): Promise<RunOu
               );
               build = {
                 key,
-                origin: { repoUrl: run.repoUrl, base: baseId, manager: plan.manager, depth },
+                origin: { repoUrl: repoUrl, base: baseId, manager: plan.manager, depth },
               };
             }
           } catch (err) {
@@ -308,7 +331,7 @@ export async function executeRun(deps: WorkerDeps, runId: string): Promise<RunOu
     const cleanImage = async (diff: string) => {
       const cache = deps.installCache;
       if (!cache || !env?.baseId) return null;
-      const after = await depsAfter(dir, diff, { repoUrl: run.repoUrl, baseId: env.baseId }).catch(
+      const after = await depsAfter(dir, diff, { repoUrl: repoUrl, baseId: env.baseId }).catch(
         () => null,
       );
       const hit = after?.key ? await cache.lookup(after.key) : null;
@@ -319,14 +342,11 @@ export async function executeRun(deps: WorkerDeps, runId: string): Promise<RunOu
     const ctx = createToolContext({ sandbox: box, root: REPO_ROOT, testCommand: run.testCommand });
     const result = await timed('agent', () =>
       runAgent({
-        llm: withRetry(deps.createLLM(config), {
-          ...deps.retry,
-          onRetry: ({ attempt, delayMs, error }) => log(describeRetry(attempt, delayMs, error)),
-        }),
+        llm: createLLM(),
         ctx,
         task: run.task,
         history: buildHistory(previous),
-        mode: run.mode,
+        mode,
         maxSteps: config.maxSteps ?? DEFAULT_MAX_STEPS,
         tokenBudget: config.tokenBudget ?? deps.tokenBudget ?? DEFAULT_TOKEN_BUDGET,
         signal: abort.signal,

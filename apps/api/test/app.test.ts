@@ -391,3 +391,85 @@ describe('health', () => {
     expect(await api('/nope')).toMatchObject({ status: 404, body: { error: 'not_found' } });
   });
 });
+
+describe('repository-free sessions', () => {
+  it('creates a chat, rejects modes, and allows only one concurrent follow-up', async () => {
+    const created = await post('/sessions', { kind: 'chat', message: 'Hello' });
+    expect(created.status).toBe(201);
+    const { id } = created.body.session!;
+    const first = created.body.run!;
+    const context = { kind: 'chat', repoUrl: null, baseRef: null, testCommand: null };
+    expect(created.body.session).toMatchObject(context);
+    expect(first).toMatchObject({ ...context, turn: 1, mode: null });
+    expect(queued).toEqual([first.id]);
+    expect((await api('/runs/' + first.id)).body.run).toMatchObject(context);
+    expect((await api('/sessions')).body.sessions).toEqual([expect.objectContaining(context)]);
+
+    const path = '/sessions/' + id + '/messages';
+    for (const mode of ['ask', 'code']) {
+      expect((await post(path, { message: 'Follow up', mode })).status).toBe(400);
+    }
+    expect((await post('/runs/' + first.id + '/cancel', {})).status).toBe(200);
+    const responses = await Promise.all([
+      post(path, { message: 'Follow up' }),
+      post(path, { message: 'Another follow-up' }),
+    ]);
+    expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
+    expect(responses.find((response) => response.status === 201)?.body.run).toMatchObject({
+      ...context,
+      turn: 2,
+      mode: null,
+    });
+  });
+
+  it('rejects repository fields, agent options and credentials on chat requests', async () => {
+    for (const fields of [
+      { repoUrl: valid.repoUrl },
+      { baseRef: null },
+      { testCommand: 'npm test' },
+      { mode: 'ask' },
+      { mode: 'code' },
+      { config: { maxSteps: 3 } },
+      { config: { apiKey: 'private' } },
+    ]) {
+      expect((await post('/sessions', { kind: 'chat', message: 'Hi', ...fields })).status).toBe(
+        400,
+      );
+    }
+    expect((await post('/runs', { ...valid, kind: 'chat' })).status).toBe(400);
+    expect(
+      (await post('/sessions', { kind: 'coding', message: 'Missing repository' })).status,
+    ).toBe(400);
+    expect(queued).toEqual([]);
+  });
+
+  it('preserves the saved chat and rejects repository actions even when the queue is down', async () => {
+    queueDown = true;
+    const created = await post('/sessions', {
+      kind: 'chat',
+      message: 'Hello',
+      config: { provider: 'mock', model: 'mock' },
+    });
+    expect(created.status).toBe(503);
+    expect(created.body.error).toBe('queue_unavailable');
+    const { id } = created.body.session!;
+    const path = '/sessions/' + id;
+    for (const action of ['/commits/draft', '/commits', '/publish']) {
+      const response = await post(path + action, { message: 'Save' });
+      expect(response).toMatchObject({ status: 409, body: { error: 'coding_only' } });
+    }
+    const cancelled = await post('/runs/' + created.body.run!.id + '/cancel', {});
+    expect(cancelled.status).toBe(200);
+    const followUp = await post(path + '/messages', { message: 'Second message' });
+    expect(followUp).toMatchObject({
+      status: 503,
+      body: { error: 'queue_unavailable', run: { kind: 'chat', status: 'queued' } },
+    });
+    expect(await getSession(db, id)).toMatchObject({
+      kind: 'chat',
+      turns: [{ status: 'cancelled' }, { id: followUp.body.run!.id }],
+      commits: [],
+    });
+    expect(published).toEqual([]);
+  });
+});

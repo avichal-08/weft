@@ -29,5 +29,6 @@ export {
   createRun,
   getRun,
   listRuns,
+  listChatHistory,
   recordProgress,
 } from './runs.ts';

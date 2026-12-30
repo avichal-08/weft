@@ -19,9 +19,13 @@ export async function publishSession(
   const session = await getSession(deps.db, sessionId);
   if (!session) throw new PublishError(`session ${sessionId} not found`);
 
+  const { repoUrl } = session;
+  if (session.kind !== 'coding' || !repoUrl)
+    throw new PublishError('Publishing requires a repository');
+
   try {
-    const ref = parseRepo(session.repoUrl);
-    const local = !ref && deps.allowFileRepos && session.repoUrl.startsWith('file:');
+    const ref = parseRepo(repoUrl);
+    const local = !ref && deps.allowFileRepos && repoUrl.startsWith('file:');
     if (!ref && !local) throw new PublishError('only GitHub repositories can be published');
     if (ref && !deps.github) throw new PublishError('the GitHub App is not configured');
 
@@ -32,7 +36,7 @@ export async function publishSession(
     const branch = session.branch ?? opts.branch ?? branchName(session.title, session.id);
 
     const result = await publishCommits({
-      repoUrl: session.repoUrl,
+      repoUrl,
       baseRef: session.baseRef,
       branch,
       pushedDiff: lastPushed

@@ -3,6 +3,8 @@ import type { PhaseTiming, PublishState, RunMode } from './types.ts';
 import { sql } from 'drizzle-orm';
 import {
   bigserial,
+  check,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -23,12 +25,15 @@ export const runStatus = pgEnum('run_status', [
   'cancelled',
 ]);
 
+export const sessionKind = pgEnum('session_kind', ['coding', 'chat']);
+
 export const sessions = pgTable(
   'sessions',
   {
     id: uuid('id').primaryKey().defaultRandom(),
     title: text('title').notNull(),
-    repoUrl: text('repo_url').notNull(),
+    kind: sessionKind('kind').notNull().default('coding'),
+    repoUrl: text('repo_url'),
     baseRef: text('base_ref'),
     testCommand: text('test_command'),
     config: jsonb('config').$type<Record<string, unknown>>().notNull().default({}),
@@ -43,23 +48,32 @@ export const sessions = pgTable(
     prNumber: integer('pr_number'),
     prUrl: text('pr_url'),
   },
-  (t) => [index('sessions_updated_idx').on(t.updatedAt.desc())],
+  (t) => [
+    index('sessions_updated_idx').on(t.updatedAt.desc()),
+    uniqueIndex('sessions_id_kind_idx').on(t.id, t.kind),
+    check(
+      'sessions_kind_repo_check',
+      sql`(${t.kind} = 'coding' and ${t.repoUrl} is not null) or
+          (${t.kind} = 'chat' and ${t.repoUrl} is null and ${t.baseRef} is null and ${t.testCommand} is null)`,
+    ),
+  ],
 );
 
 export const runs = pgTable(
   'runs',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    sessionId: uuid('session_id').references(() => sessions.id, { onDelete: 'cascade' }),
+    sessionId: uuid('session_id'),
     turn: integer('turn'),
     status: runStatus('status').notNull().default('queued'),
     attempt: integer('attempt').notNull().default(0),
     workerId: text('worker_id'),
 
-    repoUrl: text('repo_url').notNull(),
+    kind: sessionKind('kind').notNull().default('coding'),
+    repoUrl: text('repo_url'),
     baseRef: text('base_ref'),
     task: text('task').notNull(),
-    mode: text('mode').$type<RunMode>().notNull().default('code'),
+    mode: text('mode').$type<RunMode>().default('code'),
     testCommand: text('test_command'),
     config: jsonb('config').$type<Record<string, unknown>>().notNull().default({}),
 
@@ -80,6 +94,17 @@ export const runs = pgTable(
     checks: jsonb('checks').$type<Finding[]>(),
   },
   (t) => [
+    foreignKey({
+      name: 'runs_session_kind_fk',
+      columns: [t.sessionId, t.kind],
+      foreignColumns: [sessions.id, sessions.kind],
+    }).onDelete('cascade'),
+    check(
+      'runs_kind_repo_check',
+      sql`(${t.kind} = 'coding' and ${t.repoUrl} is not null and ${t.mode} is not null) or
+          (${t.kind} = 'chat' and ${t.sessionId} is not null and ${t.repoUrl} is null and
+           ${t.turn} is not null and ${t.baseRef} is null and ${t.testCommand} is null and ${t.mode} is null)`,
+    ),
     index('runs_status_created_idx').on(t.status, t.createdAt),
     index('runs_created_idx').on(t.createdAt.desc()),
     uniqueIndex('runs_session_turn_idx').on(t.sessionId, t.turn),
@@ -123,4 +148,4 @@ export const commits = pgTable(
   (t) => [index('commits_session_idx').on(t.sessionId, t.createdAt)],
 );
 
-export const schema = { runStatus, sessions, runs, runEventType, runEvents, commits };
+export const schema = { runStatus, sessionKind, sessions, runs, runEventType, runEvents, commits };

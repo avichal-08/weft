@@ -28,15 +28,16 @@ function isUniqueViolation(err: unknown): boolean {
   return false;
 }
 
-const turnValues = (session: Session, message: string, turn: number, mode: RunMode) => ({
+const turnValues = (session: Session, message: string, turn: number, mode?: RunMode) => ({
   sessionId: session.id,
+  kind: session.kind,
   turn,
   repoUrl: session.repoUrl,
   baseRef: session.baseRef,
   testCommand: session.testCommand,
   config: session.config,
   task: message,
-  mode,
+  mode: session.kind === 'chat' ? null : (mode ?? 'code'),
 });
 
 export async function createSession(
@@ -48,7 +49,8 @@ export async function createSession(
       .insert(sessions)
       .values({
         title: titleFrom(input.message),
-        repoUrl: input.repoUrl,
+        kind: input.kind ?? 'coding',
+        repoUrl: input.repoUrl ?? null,
         baseRef: input.baseRef ?? null,
         testCommand: input.testCommand ?? null,
         config: input.config ?? {},
@@ -56,7 +58,7 @@ export async function createSession(
       .returning();
     const [run] = await tx
       .insert(runs)
-      .values(turnValues(session!, input.message, 1, input.mode ?? 'code'))
+      .values(turnValues(session!, input.message, 1, input.mode))
       .returning();
     return { session: session!, run: run! };
   });
@@ -66,12 +68,15 @@ export async function addTurn(
   db: Db,
   sessionId: string,
   message: string,
-  mode: RunMode = 'code',
+  mode?: RunMode,
 ): Promise<AddTurnResult> {
   try {
     return await db.transaction(async (tx) => {
       const [session] = await tx.select().from(sessions).where(eq(sessions.id, sessionId));
       if (!session) return { ok: false, reason: 'not_found' } as const;
+      if (session.kind === 'chat' && mode !== undefined) {
+        return { ok: false, reason: 'invalid_mode' } as const;
+      }
 
       const [last] = await tx
         .select({ turn: runs.turn })

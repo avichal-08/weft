@@ -26,6 +26,7 @@ const describe = (status: number, body: ApiError) =>
 export async function createSessionAction(_prev: FormState, form: FormData): Promise<FormState> {
   await requireSession();
   const fields = {
+    kind: form.get('kind') === 'chat' ? 'chat' : 'coding',
     repoUrl: text(form, 'repoUrl'),
     baseRef: text(form, 'baseRef'),
     testCommand: text(form, 'testCommand'),
@@ -34,18 +35,30 @@ export async function createSessionAction(_prev: FormState, form: FormData): Pro
     message: text(form, 'message'),
     mode: modeOf(form),
   };
-  const res = await createSession({
-    repoUrl: fields.repoUrl,
-    message: fields.message,
-    mode: fields.mode,
-    ...(fields.baseRef ? { baseRef: fields.baseRef } : {}),
-    ...(fields.testCommand ? { testCommand: fields.testCommand } : {}),
-    config: {
-      ...(fields.provider ? { provider: fields.provider } : {}),
-      ...(fields.model ? { model: fields.model } : {}),
-    },
-  });
-  if (!res.ok) return { error: describe(res.status, res.body), fields };
+  const config = {
+    ...(fields.provider ? { provider: fields.provider } : {}),
+    ...(fields.model ? { model: fields.model } : {}),
+  };
+  const res = await createSession(
+    fields.kind === 'chat'
+      ? { kind: 'chat', message: fields.message, config }
+      : {
+          kind: 'coding',
+          repoUrl: fields.repoUrl,
+          message: fields.message,
+          mode: fields.mode,
+          ...(fields.baseRef ? { baseRef: fields.baseRef } : {}),
+          ...(fields.testCommand ? { testCommand: fields.testCommand } : {}),
+          config,
+        },
+  );
+  if (!res.ok) {
+    const { error, session, run } = res.body;
+    if (error === 'queue_unavailable' && session && run) {
+      redirect('/sessions/' + session.id + '?enqueueFailed=' + run.id);
+    }
+    return { error: describe(res.status, res.body), fields };
+  }
   redirect(`/sessions/${res.data.session.id}`);
 }
 
@@ -57,8 +70,11 @@ export async function sendMessageAction(
   await requireSession();
   const message = text(form, 'message');
   if (!message) return {};
-  const res = await sendMessage(sessionId, message, modeOf(form));
+  const res = await sendMessage(sessionId, message, form.has('mode') ? modeOf(form) : undefined);
   if (!res.ok) {
+    if (res.body.error === 'queue_unavailable' && res.body.run) {
+      redirect('/sessions/' + sessionId + '?enqueueFailed=' + res.body.run.id);
+    }
     const error =
       res.status === 409
         ? 'weft is still working on your last message.'

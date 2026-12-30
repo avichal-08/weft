@@ -1,3 +1,5 @@
+export type SessionKind = 'coding' | 'chat';
+
 export type RunMode = 'code' | 'ask';
 
 export type Finding = {
@@ -17,10 +19,11 @@ export type Run = {
   status: RunStatus;
   attempt: number;
   workerId: string | null;
-  repoUrl: string;
+  kind: SessionKind;
+  repoUrl: string | null;
   baseRef: string | null;
   task: string;
-  mode: RunMode;
+  mode: RunMode | null;
   testCommand: string | null;
   config: { provider?: string; model?: string; maxSteps?: number };
   createdAt: string;
@@ -74,7 +77,8 @@ export type RunEvent =
 export type Session = {
   id: string;
   title: string;
-  repoUrl: string;
+  kind: SessionKind;
+  repoUrl: string | null;
   baseRef: string | null;
   testCommand: string | null;
   config: { provider?: string; model?: string; maxSteps?: number };
