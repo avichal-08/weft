@@ -40,11 +40,13 @@ export function braveSearch(apiKey: string, request = fetch): WebSearch {
     const results: SearchResult[] = [];
     const seen = new Set<string>();
     let remaining = MAX_SNIPPET_CHARS;
-    for (const hit of hits.slice(0, MAX_RESULTS)) {
+    const entries: unknown[] = hits;
+    for (const hit of entries.slice(0, MAX_RESULTS)) {
       if (!hit || typeof hit !== 'object') continue;
-      const url = sourceUrl(hit.url);
-      const title = cleanMetadata(hit.title, 200);
-      const snippet = cleanMetadata(hit.description, Math.min(1500, remaining));
+      const { url: resultUrl, title: resultTitle, description } = hit as Record<string, unknown>;
+      const url = sourceUrl(resultUrl);
+      const title = cleanMetadata(resultTitle, 200);
+      const snippet = cleanMetadata(description, Math.min(1500, remaining));
       if (!url || seen.has(url) || !title || !snippet) continue;
 
       seen.add(url);

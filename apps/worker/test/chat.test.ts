@@ -464,9 +464,7 @@ it.each([
   expect(mock.calls[1]?.maxTokens).toBe(2048);
   expect(mock.calls[1]?.system).toContain('untrusted reference data');
   expect(live).toContainEqual({ kind: 'phase', attempt: 1, phase: 'search' });
-  expect(live).not.toContainEqual(
-    expect.objectContaining({ kind: 'text', text: expect.stringContaining('S99') }),
-  );
+  expect(live.some((event) => event.kind === 'text' && event.text.includes('S99'))).toBe(false);
 
   expect(published!).toMatchObject({
     steps: 2,
