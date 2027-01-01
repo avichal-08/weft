@@ -56,7 +56,13 @@ export function braveSearch(apiKey: string, request = fetch): WebSearch {
 }
 
 function cleanMetadata(value: unknown, limit: number) {
-  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, limit).trim() : '';
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/[\s\p{Cc}]+/gu, ' ')
+    .trim()
+    .slice(0, limit)
+    .replace(/\p{Cs}/gu, '\uFFFD')
+    .trim();
 }
 
 function sourceUrl(value: unknown) {
@@ -73,7 +79,7 @@ export function citeSnippets(reply: string, sources: ChatSource[]) {
   // Preserve Markdown formatting while reserving linked citations for server-issued IDs.
   return reply
     .replace(
-      /\\*(?:\[\[([A-Z]\d+)\]\]|\[([A-Z]\d+)\](?:\([^()\n]*\))?|[\[\]])|[<>]/gi,
+      /\\*(?:\[\[([A-Z]\d+)\]\]|\[([A-Z]\d+)\](?:\([^()\n]*\))?|[[\]])|[<>]/gi,
       (token, marker?: string, linked?: string) => {
         const id = marker ?? linked;
         if (id) {

@@ -432,7 +432,7 @@ it.each([
           { ...hit, url: 'javascript:alert(1)' },
           { ...hit, url: 'https://user:secret@example.net' },
           { ...hit, url: 'https://github.com/example/repo' },
-          hit,
+          { ...hit, title: 'City council\u0000agenda' },
           { ...hit, url: 'https://example.org/council#duplicate' },
           { ...hit, title: null },
         ],
