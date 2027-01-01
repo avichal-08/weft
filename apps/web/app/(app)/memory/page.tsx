@@ -1,13 +1,15 @@
+import Link from 'next/link';
 import { Suspense } from 'react';
 import { listMemories } from '@/lib/api';
 import { requireSession } from '@/lib/session';
-import { DeleteMemoryForm, SaveMemoryForm } from './forms';
+import { AutomaticMemoryForm, DeleteMemoryForm, SaveMemoryForm } from './forms';
 
 async function MemoryContent() {
   await requireSession();
   const result = await listMemories();
   return (
     <>
+      {result.ok && <AutomaticMemoryForm enabled={result.data.automatic} />}
       <SaveMemoryForm />
       <section aria-labelledby="saved-memories" className="mt-8">
         <h2 id="saved-memories" className="mb-3 text-lg font-semibold">
@@ -28,6 +30,19 @@ async function MemoryContent() {
                     <time dateTime={note.createdAt}>{note.createdAt.slice(0, 10)}</time>
                     {' · '}
                     {note.embeddingStatus === 'embedded' ? 'Embedding saved' : 'Text-only'}
+                    {' · '}
+                    {note.source ? 'Automatic' : 'Manual'}
+                    {note.source?.sessionId && (
+                      <>
+                        {' · '}
+                        <Link
+                          className="text-accent underline"
+                          href={`/sessions/${note.source.sessionId}#turn-${note.source.runId}`}
+                        >
+                          Source turn {note.source.turn}
+                        </Link>
+                      </>
+                    )}
                   </p>
                   <p className="mt-1 text-sm break-words whitespace-pre-wrap">{note.text}</p>
                 </div>

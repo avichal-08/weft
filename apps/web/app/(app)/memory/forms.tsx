@@ -1,9 +1,44 @@
 'use client';
 
 import { useActionState, useState } from 'react';
-import { deleteMemoryAction, saveMemoryAction } from './actions';
+import { deleteMemoryAction, saveMemoryAction, setAutomaticMemoryAction } from './actions';
 
 const field = 'rounded-lg border border-line bg-surface px-3 py-2 text-sm';
+
+export function AutomaticMemoryForm({ enabled }: { enabled: boolean }) {
+  const [error, action, pending] = useActionState(setAutomaticMemoryAction, null);
+  return (
+    <form action={action} className="mb-4 rounded-xl border border-line bg-surface p-4">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <p id="automatic-memory-label" className="text-sm font-medium">
+            Automatic memory
+          </p>
+          <p id="automatic-memory-description" className="mt-1 text-xs text-muted">
+            Weft reviews new messages you write in chats without a repository for lasting facts,
+            preferences, and decisions. Turning this off keeps saved notes.
+          </p>
+        </div>
+        <input type="hidden" name="enabled" value={String(!enabled)} />
+        <button
+          role="switch"
+          aria-checked={enabled}
+          aria-labelledby="automatic-memory-label"
+          aria-describedby="automatic-memory-description"
+          disabled={pending}
+          className={`shrink-0 rounded-full border border-line px-3 py-1 text-sm font-medium disabled:opacity-50 ${enabled ? 'bg-accent-soft text-accent' : 'bg-surface-2 text-muted'}`}
+        >
+          {enabled ? 'On' : 'Off'}
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className="mt-2 text-sm text-bad">
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}
 
 export function SaveMemoryForm() {
   const [text, setText] = useState('');

@@ -104,9 +104,16 @@ type Memory = {
   text: string;
   createdAt: string;
   embeddingStatus: 'embedded' | 'text_only';
+  source: { runId: string; sessionId: string | null; turn: number | null } | null;
 };
 
-export const listMemories = () => call<{ memories: Memory[] }>('/memories', { cache: 'no-store' });
+export const listMemories = () =>
+  call<{ memories: Memory[]; automatic: boolean }>('/memories', { cache: 'no-store' });
+export const setAutomaticMemory = (enabled: boolean) =>
+  call<{ automatic: boolean }>('/memories/automatic', {
+    method: 'PUT',
+    body: JSON.stringify({ enabled }),
+  });
 export const saveMemory = (body: unknown) =>
   call<{ memory: Memory }>('/memories', { method: 'POST', body: JSON.stringify(body) });
 export const deleteMemory = (id: string) =>

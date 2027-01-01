@@ -19,6 +19,7 @@ import { braveSearch } from './web-search.ts';
 import { executeRun, REPO_ROOT } from './execute.ts';
 import { reconcileRuns } from './reconcile.ts';
 import { tickSchedules } from './schedule.ts';
+import { reviewMemory } from './automatic-memory.ts';
 import { dockerDepsImages, installCache } from './install-cache.ts';
 import { sessionSandboxes } from './session-sandboxes.ts';
 import { describeOutcome, shortId } from './log.ts';
@@ -178,6 +179,10 @@ const scheduler = repeat('scheduling runs failed', 5_000, async () => {
   if (failed) console.error(`scheduled runs awaiting queue recovery: ${failed}`);
 });
 
+const memoryReview = repeat('automatic memory review failed', 30_000, () =>
+  reviewMemory(db, () => createLLM({}), embedder),
+);
+
 let startup = true;
 const reconciliation = repeat('reconciling runs failed', 30_000, async () => {
   if (dispatchRedis.status !== 'ready') return;
@@ -192,7 +197,7 @@ async function shutdown(signal: string) {
   console.log(`${signal}: finishing active runs, then exiting`);
   clearInterval(janitorTimer);
   dispatchRedis.off('ready', reconciliation.run);
-  await Promise.all([scheduler.stop(), reconciliation.stop()]);
+  await Promise.all([scheduler.stop(), reconciliation.stop(), memoryReview.stop()]);
   await worker.close();
   await publishWorker.close();
   dispatchRedis.disconnect();

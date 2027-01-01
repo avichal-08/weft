@@ -1,5 +1,5 @@
-import { and, desc, eq, gt, sql } from 'drizzle-orm';
-import { memories } from './schema.ts';
+import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { memories, runs } from './schema.ts';
 import type { Db } from './types.ts';
 
 const note = {
@@ -18,28 +18,59 @@ const savedNote = {
 
 export type Memory = Pick<typeof memories.$inferSelect, keyof typeof note> & {
   embeddingStatus: EmbeddingStatus;
+  source: { runId: string; sessionId: string | null; turn: number | null } | null;
 };
 type EmbeddingSpace = { model: string; dimensions: number };
-type MemoryEmbedding = { model: string; vector: number[] };
+export type MemoryEmbedding = { model: string; vector: number[] };
+type MemoryInput = Pick<Memory, 'kind' | 'text'>;
+
+export const memoryValues = (input: MemoryInput, embedding?: MemoryEmbedding) => ({
+  kind: input.kind,
+  text: input.text,
+  embeddingModel: embedding?.model ?? null,
+  embedding: embedding?.vector ?? null,
+});
 
 export async function saveMemory(
   db: Db,
-  input: Pick<Memory, 'kind' | 'text'>,
+  input: MemoryInput,
   embedding?: MemoryEmbedding,
 ): Promise<Memory> {
   const [saved] = await db
     .insert(memories)
-    .values({
-      ...input,
-      embeddingModel: embedding?.model ?? null,
-      embedding: embedding?.vector ?? null,
-    })
+    .values(memoryValues(input, embedding))
     .returning(savedNote);
-  return saved!;
+  return { ...saved!, source: null };
 }
 
-export function listMemories(db: Db) {
-  return db.select(savedNote).from(memories).orderBy(desc(memories.createdAt), desc(memories.id));
+export function listMemories(db: Db): Promise<Memory[]> {
+  return db
+    .select({
+      ...savedNote,
+      source: { runId: runs.id, sessionId: runs.sessionId, turn: runs.turn },
+    })
+    .from(memories)
+    .leftJoin(runs, eq(memories.sourceRunId, runs.id))
+    .orderBy(desc(memories.createdAt), desc(memories.id));
+}
+
+export async function uniqueMemoryCandidates<T extends { text: string }>(
+  db: Db,
+  candidates: T[],
+): Promise<T[]> {
+  const unique = new Map<string, T>();
+  for (const candidate of candidates) {
+    const key = candidate.text.trim().replace(/\s+/g, ' ').toLowerCase();
+    if (!unique.has(key)) unique.set(key, candidate);
+  }
+  if (!unique.size) return [];
+  const key = sql<string>`lower(btrim(regexp_replace(${memories.text}, '[[:space:]]+', ' ', 'g')))`;
+  const existing = await db
+    .select({ key })
+    .from(memories)
+    .where(inArray(key, [...unique.keys()]));
+  for (const row of existing) unique.delete(row.key);
+  return [...unique.values()];
 }
 
 export async function deleteMemory(db: Db, id: string): Promise<boolean> {

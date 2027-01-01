@@ -1,5 +1,7 @@
 import {
   addTurn,
+  automaticMemoryEnabled,
+  setAutomaticMemory,
   deleteMemory,
   listMemories,
   saveMemory,
@@ -89,7 +91,17 @@ export function createApp(deps: AppDeps): Express {
   });
 
   app.get('/memories', async (_req, res) => {
-    res.set('Cache-Control', 'no-store').json({ memories: await listMemories(deps.db) });
+    const [memories, automatic] = await Promise.all([
+      listMemories(deps.db),
+      automaticMemoryEnabled(deps.db),
+    ]);
+    res.set('Cache-Control', 'no-store').json({ memories, automatic });
+  });
+
+  app.put('/memories/automatic', async (req, res) => {
+    const { enabled } = z.strictObject({ enabled: z.boolean() }).parse(req.body);
+    await setAutomaticMemory(deps.db, enabled);
+    res.json({ automatic: enabled });
   });
 
   app.post('/memories', async (req, res) => {

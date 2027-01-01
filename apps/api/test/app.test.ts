@@ -616,6 +616,7 @@ it('reports embedded and text-only memories on save and list, and preserves text
     'embeddingStatus',
     'id',
     'kind',
+    'source',
     'text',
   ]);
 
@@ -627,6 +628,7 @@ it('reports embedded and text-only memories on save and list, and preserves text
   expect(Object.keys(memory).sort()).toEqual(Object.keys(embeddedNote).sort());
   expect(memory.id).toMatch(/^[0-9a-f-]{36}$/);
   expect(memory.kind).toBe('episodic');
+  expect(memory.source).toBeNull();
   expect(memory.text).toBe('The warehouse had an outage.');
   expect(memory.embeddingStatus).toBe('text_only');
   expect(Number.isFinite(Date.parse(memory.createdAt))).toBe(true);
@@ -657,9 +659,27 @@ it('reports a text-only memory on save and list when embeddings are disabled', a
     expect(embed).not.toHaveBeenCalled();
     const listed = await fetch(disabledBase + '/memories');
     expect(listed.status).toBe(200);
-    expect(await listed.json()).toEqual({ memories: [memory] });
+    expect(await listed.json()).toEqual({ memories: [memory], automatic: false });
     expect(await recallMemories(db, 'peppermint')).toMatchObject([{ id: memory.id }]);
   } finally {
     disabled.close();
   }
+});
+
+it('defaults automatic memory to off and updates it through the private API', async () => {
+  const initial = await api('/memories');
+  expect(initial.body).toMatchObject({ memories: [], automatic: false });
+  for (const enabled of [true, false]) {
+    const changed = await api('/memories/automatic', {
+      method: 'PUT',
+      body: JSON.stringify({ enabled }),
+    });
+    expect(changed).toMatchObject({ status: 200, body: { automatic: enabled } });
+    expect((await api('/memories')).body.automatic).toBe(enabled);
+  }
+  const invalid = await api('/memories/automatic', {
+    method: 'PUT',
+    body: JSON.stringify({ enabled: 'true' }),
+  });
+  expect(invalid.status).toBe(400);
 });

@@ -14,5 +14,9 @@ export async function testDb() {
 
 export type TestDb = Awaited<ReturnType<typeof testDb>>;
 
-export const reset = (db: TestDb) =>
-  db.execute(sql`truncate table sessions, runs, memories, schedules cascade`);
+export async function reset(db: TestDb) {
+  await db.execute(sql`truncate table sessions, runs, memories, schedules cascade`);
+  await db.execute(
+    sql`update memory_settings set enabled = false, lease_token = null, lease_until = null`,
+  );
+}

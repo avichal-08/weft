@@ -3,6 +3,7 @@ import type { ChatSource, PhaseTiming, PublishState, RunMode } from './types.ts'
 import { sql } from 'drizzle-orm';
 import {
   bigserial,
+  boolean,
   check,
   customType,
   foreignKey,
@@ -165,12 +166,38 @@ export const memories = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     embeddingModel: text('embedding_model'),
     embedding: memoryVector(),
+    sourceRunId: uuid('source_run_id').references(() => runs.id, { onDelete: 'cascade' }),
   },
   (t) => [
     check('memory_kind', sql`${t.kind} in ('semantic', 'episodic')`),
     check('memory_text_length', sql`char_length(${t.text}) between 1 and 300`),
     check('memory_embedding_pair', sql`(${t.embeddingModel} is null) = (${t.embedding} is null)`),
   ],
+);
+
+export const memorySettings = pgTable(
+  'memory_settings',
+  {
+    id: integer().primaryKey().default(1),
+    enabled: boolean().notNull().default(false),
+    leaseToken: uuid('lease_token'),
+    leaseUntil: timestamp('lease_until', { withTimezone: true }),
+  },
+  (t) => [
+    check('memory_settings_singleton', sql`${t.id} = 1`),
+    check('memory_settings_lease_pair', sql`(${t.leaseToken} is null) = (${t.leaseUntil} is null)`),
+  ],
+);
+
+export const memoryReviewQueue = pgTable(
+  'memory_review_queue',
+  {
+    runId: uuid('run_id')
+      .primaryKey()
+      .references(() => runs.id, { onDelete: 'cascade' }),
+    queuedAt: timestamp('queued_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('memory_review_order_idx').on(t.queuedAt, t.runId)],
 );
 
 export const schedules = pgTable(
@@ -216,6 +243,8 @@ export const schema = {
   runEvents,
   commits,
   memories,
+  memorySettings,
+  memoryReviewQueue,
   schedules,
   scheduleOccurrences,
 };

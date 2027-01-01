@@ -1,3 +1,4 @@
+import { queueMemoryReview } from './automatic-memory.ts';
 import { blocking } from '@weft/checks';
 import { asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { commits, runs, sessions } from './schema.ts';
@@ -44,7 +45,11 @@ export async function createSession(
   db: Db,
   input: CreateSessionInput,
 ): Promise<{ session: Session; run: Run }> {
-  return db.transaction((tx) => insertSessionWithRun(tx, input));
+  return db.transaction(async (tx) => {
+    const result = await insertSessionWithRun(tx, input);
+    await queueMemoryReview(tx, result.run);
+    return result;
+  });
 }
 
 export async function insertSessionWithRun(db: Db, input: CreateSessionInput) {
@@ -95,6 +100,7 @@ export async function addTurn(
         .update(sessions)
         .set({ updatedAt: sql`now()` })
         .where(eq(sessions.id, sessionId));
+      await queueMemoryReview(tx, run!);
       return { ok: true, run: run! } as const;
     });
   } catch (err) {

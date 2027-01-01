@@ -48,3 +48,11 @@ export {
   listSchedules,
   pauseSchedule,
 } from './schedules.ts';
+export {
+  automaticMemoryEnabled,
+  claimMemoryReview,
+  finishMemoryReview,
+  releaseMemoryReview,
+  setAutomaticMemory,
+} from './automatic-memory.ts';
+export { uniqueMemoryCandidates } from './memories.ts';

@@ -30,6 +30,12 @@ export function ChatShell({
   useEffect(() => {
     const el = scroller.current;
     if (!el || !content.current) return;
+    const hash = window.location.hash;
+    const sourceTurn = hash.startsWith('#turn-') && document.getElementById(hash.slice(1));
+    if (sourceTurn && el.contains(sourceTurn)) {
+      pinned.current = false;
+      sourceTurn.scrollIntoView({ block: 'start' });
+    }
     const observer = new ResizeObserver(() => {
       if (pinned.current) el.scrollTop = el.scrollHeight;
     });

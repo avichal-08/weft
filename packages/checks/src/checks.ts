@@ -27,6 +27,10 @@ const SECRETS: { name: string; pattern: RegExp }[] = [
   { name: 'an OpenAI API key', pattern: /\bsk-(?:proj-)?[A-Za-z0-9_-]{40,}/ },
 ];
 
+export function knownSecret(text: string): string | undefined {
+  return SECRETS.find(({ pattern }) => pattern.test(text))?.name;
+}
+
 const ENV_FILE = /(?:^|\/)\.env(?:\.[^/]+)?$/;
 const ENV_TEMPLATE = /\.(?:example|sample|template|dist)$/;
 const WORKFLOW = /^\.github\/workflows\//;
@@ -46,14 +50,14 @@ function secrets(f: FileDiff): Finding[] {
   }
   const found: Finding[] = [];
   for (const { line, text } of f.addedLines) {
-    const hit = SECRETS.find((s) => s.pattern.test(text));
+    const hit = knownSecret(text);
     if (hit) {
       found.push({
         kind: 'secret',
         severity: 'block',
         file: f.path,
         line,
-        message: `${f.path}:${line} looks like ${hit.name}; ask weft to remove it`,
+        message: `${f.path}:${line} looks like ${hit}; ask weft to remove it`,
       });
     }
   }

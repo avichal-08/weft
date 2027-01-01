@@ -82,7 +82,7 @@ function Turn({
   const markdown = run.summary && chatMarkdown(run.summary, run.chatSources);
 
   return (
-    <li className="grid grid-cols-1 gap-6">
+    <li id={`turn-${run.id}`} className="grid grid-cols-1 gap-6">
       <div className="ml-auto grid max-w-[85%] justify-items-end gap-1">
         {run.mode === 'ask' && (
           <span className="flex items-center gap-1 text-[11px] text-faint">
