@@ -93,7 +93,7 @@ function Turn({
           {run.task}
         </div>
       </div>
-      <div className="group/turn flex gap-3.5">
+      <div id={`result-${run.id}`} className="group/turn flex gap-3.5">
         <LogoMark className="mt-0.5 size-6 shrink-0" />
         <div className="grid min-w-0 flex-1 grid-cols-1 gap-3">
           {active ? (

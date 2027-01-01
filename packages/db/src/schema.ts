@@ -173,6 +173,40 @@ export const memories = pgTable(
   ],
 );
 
+export const schedules = pgTable(
+  'schedules',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    message: text().notNull(),
+    cadence: text({ enum: ['once', 'daily'] }).notNull(),
+    firstRunAt: timestamp('first_run_at', { withTimezone: true }).notNull(),
+    nextRunAt: timestamp('next_run_at', { withTimezone: true }),
+    pausedAt: timestamp('paused_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('schedules_cadence_check', sql`${t.cadence} in ('once', 'daily')`),
+    index('schedules_due_idx')
+      .on(t.nextRunAt, t.id)
+      .where(sql`${t.pausedAt} is null and ${t.nextRunAt} is not null`),
+  ],
+);
+
+export const scheduleOccurrences = pgTable(
+  'schedule_occurrences',
+  {
+    scheduleId: uuid('schedule_id')
+      .notNull()
+      .references(() => schedules.id),
+    intendedAt: timestamp('intended_at', { withTimezone: true }).notNull(),
+    runId: uuid('run_id')
+      .notNull()
+      .unique()
+      .references(() => runs.id),
+  },
+  (t) => [uniqueIndex('schedule_occurrences_time_idx').on(t.scheduleId, t.intendedAt.desc())],
+);
+
 export const schema = {
   runStatus,
   sessionKind,
@@ -182,4 +216,6 @@ export const schema = {
   runEvents,
   commits,
   memories,
+  schedules,
+  scheduleOccurrences,
 };

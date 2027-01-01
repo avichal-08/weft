@@ -44,24 +44,26 @@ export async function createSession(
   db: Db,
   input: CreateSessionInput,
 ): Promise<{ session: Session; run: Run }> {
-  return db.transaction(async (tx) => {
-    const [session] = await tx
-      .insert(sessions)
-      .values({
-        title: titleFrom(input.message),
-        kind: input.kind ?? 'coding',
-        repoUrl: input.repoUrl ?? null,
-        baseRef: input.baseRef ?? null,
-        testCommand: input.testCommand ?? null,
-        config: input.config ?? {},
-      })
-      .returning();
-    const [run] = await tx
-      .insert(runs)
-      .values(turnValues(session!, input.message, 1, input.mode))
-      .returning();
-    return { session: session!, run: run! };
-  });
+  return db.transaction((tx) => insertSessionWithRun(tx, input));
+}
+
+export async function insertSessionWithRun(db: Db, input: CreateSessionInput) {
+  const [session] = await db
+    .insert(sessions)
+    .values({
+      title: titleFrom(input.message),
+      kind: input.kind ?? 'coding',
+      repoUrl: input.repoUrl ?? null,
+      baseRef: input.baseRef ?? null,
+      testCommand: input.testCommand ?? null,
+      config: input.config ?? {},
+    })
+    .returning();
+  const [run] = await db
+    .insert(runs)
+    .values(turnValues(session!, input.message, 1, input.mode))
+    .returning();
+  return { session: session!, run: run! };
 }
 
 export async function addTurn(

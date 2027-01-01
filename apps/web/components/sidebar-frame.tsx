@@ -2,6 +2,7 @@
 
 import {
   Bookmark,
+  CalendarClock,
   LogOut,
   Menu,
   PanelLeftClose,
@@ -74,6 +75,12 @@ function Panel({
           className="mt-2 flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted hover:bg-surface-2 hover:text-fg"
         >
           <Bookmark className="size-4" /> Memory
+        </Link>
+        <Link
+          href="/schedules"
+          className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted hover:bg-surface-2 hover:text-fg"
+        >
+          <CalendarClock className="size-4" /> Schedules
         </Link>
       </div>
       <nav className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-2 pb-4">
@@ -171,6 +178,9 @@ export function SidebarFrame({ list, account }: { list: ReactNode; account: Reac
           </Link>
           <Link href="/memory" className={iconButton} title="Memory" aria-label="Memory">
             <Bookmark className="size-4" />
+          </Link>
+          <Link href="/schedules" className={iconButton} title="Schedules" aria-label="Schedules">
+            <CalendarClock className="size-4" />
           </Link>
           <form action={logoutAction} className="mt-auto">
             <button className={iconButton} title="Sign out" aria-label="Sign out">

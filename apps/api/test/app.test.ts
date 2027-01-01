@@ -108,6 +108,47 @@ const valid = {
   testCommand: 'npm test',
 };
 
+describe('schedule operations', () => {
+  const input = {
+    cadence: 'daily',
+    message: 'Check the news',
+    firstRunAt: '2026-05-01T09:30:00Z',
+  };
+
+  it('creates, lists, and pauses a schedule without invoking the run queue', async () => {
+    queueDown = true;
+    const created = await post('/schedules', input);
+    expect(created.status).toBe(201);
+    const schedule = created.body.schedule as { id: string };
+    expect(schedule).toMatchObject({ cadence: 'daily', nextRunAt: '2026-05-01T09:30:00.000Z' });
+
+    const listed = await api('/schedules');
+    expect(listed.headers.get('cache-control')).toBe('no-store');
+    expect(listed.body.schedules).toEqual([{ ...schedule, latest: null }]);
+    expect((await post(`/schedules/${schedule.id}/pause`, {})).status).toBe(200);
+    expect((await api('/schedules')).body.schedules).toMatchObject([
+      { id: schedule.id, nextRunAt: null, pausedAt: expect.any(String), latest: null },
+    ]);
+    expect((await post('/schedules/164e1241-f835-491c-895e-63bb9dca51bc/pause', {})).status).toBe(
+      404,
+    );
+  });
+
+  it('requires a UTC timestamp and a repo-free prompt', async () => {
+    for (const body of [
+      { ...input, firstRunAt: '2026-05-01T09:30:00+01:00' },
+      { ...input, firstRunAt: '2026-05-01T09:30:00' },
+      { ...input, firstRunAt: '2026-02-30T09:30:00Z' },
+      { ...input, firstRunAt: '0000-01-01T00:00:00Z' },
+      { ...input, cadence: 'weekly' },
+      { ...input, message: ' ' },
+      { ...input, repoUrl: valid.repoUrl },
+    ]) {
+      expect((await post('/schedules', body)).status).toBe(400);
+    }
+  });
+});
+
 describe('POST /runs', () => {
   it('creates a queued run and enqueues it', async () => {
     const res = await post('/runs', { ...valid, config: { provider: 'gemini', maxSteps: 20 } });

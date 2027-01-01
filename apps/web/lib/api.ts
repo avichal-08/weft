@@ -111,3 +111,24 @@ export const saveMemory = (body: unknown) =>
   call<{ memory: Memory }>('/memories', { method: 'POST', body: JSON.stringify(body) });
 export const deleteMemory = (id: string) =>
   call<{ deleted: true }>(`/memories/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+type Schedule = {
+  id: string;
+  message: string;
+  cadence: 'once' | 'daily';
+  firstRunAt: string;
+  nextRunAt: string | null;
+  pausedAt: string | null;
+  createdAt: string;
+};
+
+type ScheduleWithLatest = Schedule & {
+  latest: { intendedAt: string; runId: string; sessionId: string | null; status: RunStatus } | null;
+};
+
+export const listSchedules = () =>
+  call<{ schedules: ScheduleWithLatest[] }>('/schedules', { cache: 'no-store' });
+export const createSchedule = (body: unknown) =>
+  call<{ schedule: Schedule }>('/schedules', { method: 'POST', body: JSON.stringify(body) });
+export const pauseSchedule = (id: string) =>
+  call<{ schedule: Schedule }>(`/schedules/${encodeURIComponent(id)}/pause`, { method: 'POST' });

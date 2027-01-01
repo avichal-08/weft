@@ -40,3 +40,10 @@ export {
   saveMemory,
   type Memory,
 } from './memories.ts';
+export {
+  claimDueSchedule,
+  createSchedule,
+  listActiveScheduledRunIds,
+  listSchedules,
+  pauseSchedule,
+} from './schedules.ts';

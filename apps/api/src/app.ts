@@ -6,6 +6,7 @@ import {
   latestWork,
   cancelRun,
   createRun,
+  createSchedule,
   createSession,
   getRun,
   commitRefusal,
@@ -16,6 +17,8 @@ import {
   listRunEvents,
   listRuns,
   listSessions,
+  listSchedules,
+  pauseSchedule,
 } from '@weft/db';
 import express, { type ErrorRequestHandler, type Express } from 'express';
 import { z, ZodError } from 'zod';
@@ -23,6 +26,7 @@ import { tryEmbed } from '@weft/llm';
 import {
   commitBody,
   createRunBody,
+  createScheduleBody,
   createSessionBody,
   definedOnly,
   listEventsQuery,
@@ -100,6 +104,25 @@ export function createApp(deps: AppDeps): Express {
       return;
     }
     res.json({ deleted: true });
+  });
+
+  app.get('/schedules', async (_req, res) => {
+    res.set('Cache-Control', 'no-store').json({ schedules: await listSchedules(deps.db) });
+  });
+
+  app.post('/schedules', async (req, res) => {
+    const schedule = await createSchedule(deps.db, createScheduleBody.parse(req.body));
+    res.status(201).json({ schedule });
+  });
+
+  app.post('/schedules/:id/pause', async (req, res) => {
+    const { id } = runIdParam.parse(req.params);
+    const schedule = await pauseSchedule(deps.db, id);
+    if (!schedule) {
+      res.status(404).json({ error: 'not_found' });
+      return;
+    }
+    res.json({ schedule });
   });
 
   app.post('/runs', async (req, res) => {

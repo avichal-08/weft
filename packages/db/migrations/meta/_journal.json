@@ -85,6 +85,13 @@
       "when": 1798789403430,
       "tag": "0011_chat_sources",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798803657021,
+      "tag": "0012_schedules",
+      "breakpoints": true
     }
   ]
 }

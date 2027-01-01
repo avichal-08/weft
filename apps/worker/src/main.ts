@@ -18,6 +18,7 @@ import { loadEnv } from './env.ts';
 import { braveSearch } from './web-search.ts';
 import { executeRun, REPO_ROOT } from './execute.ts';
 import { reconcileRuns } from './reconcile.ts';
+import { tickSchedules } from './schedule.ts';
 import { dockerDepsImages, installCache } from './install-cache.ts';
 import { sessionSandboxes } from './session-sandboxes.ts';
 import { describeOutcome, shortId } from './log.ts';
@@ -138,19 +139,63 @@ console.log(
   `weft worker ${env.WORKER_ID} ready (concurrency ${env.WORKER_CONCURRENCY}, image ${env.SANDBOX_IMAGE}, github app ${github ? 'on' : 'off'})`,
 );
 
-const runsQueue = createRunsQueue(publisher);
-reconcileRuns(db, runsQueue, (id) => enqueueRun(runsQueue, id))
-  .then((ids) => {
-    if (ids.length)
-      console.log(`requeued ${ids.length} run(s) with no live job: ${ids.map(shortId).join(', ')}`);
-  })
-  .catch((err: unknown) => console.error('reconciling runs failed', err));
+// keep scheduler commands off the worker and live-stream Redis connections
+const dispatchRedis = publisher.duplicate({
+  autoResendUnfulfilledCommands: false,
+  commandTimeout: 2_000,
+  enableOfflineQueue: false,
+  maxRetriesPerRequest: 0,
+});
+const runsQueue = createRunsQueue(dispatchRedis);
+const enqueue = async (id: string) => {
+  if (dispatchRedis.status !== 'ready') throw new Error('Redis is unavailable');
+  await enqueueRun(runsQueue, id);
+};
+
+function repeat(label: string, ms: number, work: () => Promise<void>) {
+  let pending: Promise<void> | undefined;
+  const run = () => {
+    pending ??= work()
+      .catch((err: unknown) => console.error(label, err))
+      .finally(() => {
+        pending = undefined;
+      });
+  };
+  run();
+  const timer = setInterval(run, ms);
+  return {
+    run,
+    stop: () => {
+      clearInterval(timer);
+      return pending;
+    },
+  };
+}
+
+const scheduler = repeat('scheduling runs failed', 5_000, async () => {
+  const dispatches = await tickSchedules(db, new Date(), enqueue);
+  const failed = dispatches.filter((result) => result.status === 'rejected').length;
+  if (failed) console.error(`scheduled runs awaiting queue recovery: ${failed}`);
+});
+
+let startup = true;
+const reconciliation = repeat('reconciling runs failed', 30_000, async () => {
+  if (dispatchRedis.status !== 'ready') return;
+  const ids = await reconcileRuns(db, runsQueue, enqueue, !startup);
+  startup = false;
+  if (ids.length)
+    console.log(`requeued ${ids.length} run(s) with no live job: ${ids.map(shortId).join(', ')}`);
+});
+dispatchRedis.once('ready', reconciliation.run);
 
 async function shutdown(signal: string) {
   console.log(`${signal}: finishing active runs, then exiting`);
   clearInterval(janitorTimer);
+  dispatchRedis.off('ready', reconciliation.run);
+  await Promise.all([scheduler.stop(), reconciliation.stop()]);
   await worker.close();
   await publishWorker.close();
+  dispatchRedis.disconnect();
   await runsQueue.close();
   await sessions.clear();
   await connection.quit();

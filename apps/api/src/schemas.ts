@@ -56,6 +56,15 @@ export const createSessionBody = z.preprocess(
   ]),
 );
 
+export const createScheduleBody = z.strictObject({
+  message: message.refine((text) => !text.includes('\0')),
+  cadence: z.enum(['once', 'daily']),
+  firstRunAt: z.iso
+    .datetime()
+    .transform((value) => new Date(value))
+    .refine((date) => date.getUTCFullYear() >= 1, 'Enter a valid UTC date and time.'),
+});
+
 export const sendMessageBody = z.strictObject({ message, mode });
 
 export const commitBody = z.strictObject({ message: z.string().trim().min(1).max(5000) });
