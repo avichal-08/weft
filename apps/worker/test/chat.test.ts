@@ -292,15 +292,14 @@ it('recalls a saved fact from a paraphrase in a separate chat without recording 
 
   expect(embed).toHaveBeenCalledExactlyOnceWith(task, expect.any(AbortSignal));
   expect(mock.calls[0]!.system).not.toContain(text);
-  expect(mock.calls[0]!.messages).toEqual([
-    {
-      role: 'user',
-      content: [
-        { type: 'text', text: expect.stringContaining('untrusted reference data') },
-        { type: 'text', text: task },
-      ],
-    },
-  ]);
+  const [current] = mock.calls[0]!.messages;
+  expect(mock.calls[0]!.messages).toHaveLength(1);
+  expect(current?.role).toBe('user');
+  expect(current?.content).toHaveLength(2);
+  const [context, input] = current!.content;
+  if (context?.type !== 'text') throw new Error('missing memory context');
+  expect(context.text).toContain('untrusted reference data');
+  expect(input).toEqual({ type: 'text', text: task });
   expect(JSON.stringify(mock.calls[0]!.messages)).toContain(text);
   expect(JSON.stringify(mock.calls[0]!.messages)).not.toContain('The bus');
   const stored = await getRun(db, run.id);
