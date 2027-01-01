@@ -32,3 +32,11 @@ export {
   listChatHistory,
   recordProgress,
 } from './runs.ts';
+export {
+  deleteMemory,
+  hasMemoryVectors,
+  listMemories,
+  recallMemories,
+  saveMemory,
+  type Memory,
+} from './memories.ts';

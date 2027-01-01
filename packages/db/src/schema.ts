@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigserial,
   check,
+  customType,
   foreignKey,
   index,
   integer,
@@ -148,4 +149,36 @@ export const commits = pgTable(
   (t) => [index('commits_session_idx').on(t.sessionId, t.createdAt)],
 );
 
-export const schema = { runStatus, sessionKind, sessions, runs, runEventType, runEvents, commits };
+const memoryVector = customType<{ data: number[]; driverData: string }>({
+  dataType: () => 'vector',
+  toDriver: (value) => JSON.stringify(value),
+  fromDriver: (value) => JSON.parse(value) as number[],
+});
+
+export const memories = pgTable(
+  'memories',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    kind: text({ enum: ['semantic', 'episodic'] }).notNull(),
+    text: text().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    embeddingModel: text('embedding_model'),
+    embedding: memoryVector(),
+  },
+  (t) => [
+    check('memory_kind', sql`${t.kind} in ('semantic', 'episodic')`),
+    check('memory_text_length', sql`char_length(${t.text}) between 1 and 300`),
+    check('memory_embedding_pair', sql`(${t.embeddingModel} is null) = (${t.embedding} is null)`),
+  ],
+);
+
+export const schema = {
+  runStatus,
+  sessionKind,
+  sessions,
+  runs,
+  runEventType,
+  runEvents,
+  commits,
+  memories,
+};

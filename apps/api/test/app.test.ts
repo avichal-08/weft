@@ -7,9 +7,11 @@ import {
   getRun,
   getSession,
   recordPullRequest,
+  recallMemories,
+  type Memory,
 } from '@weft/db';
 import { reset, testDb, type TestDb } from '@weft/db/testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockProvider } from '@weft/llm';
 import type { PublishJobData } from '@weft/queue';
 import { createApp } from '../src/app.ts';
@@ -22,11 +24,17 @@ let queued: string[];
 let published: PublishJobData[];
 let queueDown: boolean;
 let checks: Record<string, boolean>;
+const embed = vi.fn((text: string) =>
+  text.includes('outage')
+    ? Promise.reject(new Error('embedding unavailable'))
+    : Promise.resolve([1, 0]),
+);
 
 beforeAll(async () => {
   db = await testDb();
   const app = createApp({
     db,
+    embedder: { model: 'fixture', dimensions: 2, embed },
     enqueue: (runId) => {
       if (queueDown) return Promise.reject(new Error('redis down'));
       queued.push(runId);
@@ -51,6 +59,7 @@ afterAll(() => {
 
 beforeEach(async () => {
   await reset(db);
+  embed.mockClear();
   queued = [];
   published = [];
   queueDown = false;
@@ -472,4 +481,40 @@ describe('repository-free sessions', () => {
     });
     expect(published).toEqual([]);
   });
+});
+
+it('saves and lists explicit memories, including text-only notes during an outage, and deletes them', async () => {
+  const save = (kind: string, text: string) =>
+    fetch(base + '/memories', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ kind, text }),
+    });
+
+  expect((await save('semantic', 'a'.repeat(301))).status).toBe(400);
+  expect((await save('automatic', 'Invalid kind')).status).toBe(400);
+  expect((await save('semantic', '  ')).status).toBe(400);
+  expect(embed).not.toHaveBeenCalled();
+  expect((await save('semantic', '🌿'.repeat(300))).status).toBe(201);
+
+  const saved = await save('episodic', '  The warehouse had an outage.  ');
+  expect(saved.status).toBe(201);
+  type ApiMemory = Omit<Memory, 'createdAt'> & { createdAt: string };
+  const { memory } = (await saved.json()) as { memory: ApiMemory };
+  expect(Object.keys(memory).sort()).toEqual(['createdAt', 'id', 'kind', 'text']);
+  expect(memory.id).toMatch(/^[0-9a-f-]{36}$/);
+  expect(memory.kind).toBe('episodic');
+  expect(memory.text).toBe('The warehouse had an outage.');
+  expect(Number.isFinite(Date.parse(memory.createdAt))).toBe(true);
+  expect(embed.mock.calls).toEqual([
+    ['🌿'.repeat(300), undefined],
+    [memory.text, undefined],
+  ]);
+  const listed = await fetch(base + '/memories');
+  expect(listed.headers.get('cache-control')).toBe('no-store');
+  expect(((await listed.json()) as { memories: ApiMemory[] }).memories).toContainEqual(memory);
+  expect(await recallMemories(db, 'warehouse')).toMatchObject([{ id: memory.id }]);
+  expect((await fetch(base + '/memories/' + memory.id, { method: 'DELETE' })).status).toBe(200);
+  expect(await recallMemories(db, 'warehouse')).toEqual([]);
+  expect((await fetch(base + '/memories/' + memory.id, { method: 'DELETE' })).status).toBe(404);
 });

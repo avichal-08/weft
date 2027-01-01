@@ -4,6 +4,8 @@ import {
   claimRun,
   completeRun,
   createSession,
+  deleteMemory,
+  saveMemory,
   getRun,
   listRunEvents,
 } from '@weft/db';
@@ -12,6 +14,7 @@ import {
   createMockProvider,
   LLMError,
   type CompletionRequest,
+  type Embedder,
   type CompletionResponse,
   type LLMProvider,
   type MockTurn,
@@ -48,6 +51,7 @@ function worker(
   llm: LLMProvider,
   watchIntervalMs = 5,
   onLive?: (message: LiveMessage) => void | Promise<void>,
+  embedder?: Embedder,
 ) {
   const live: LiveMessage[] = [];
   const logs: string[] = [];
@@ -61,6 +65,7 @@ function worker(
           workerId: 'test',
           sandboxImage: 'unavailable',
           createLLM: () => llm,
+          embedder,
           watchIntervalMs,
           retry: { sleep: () => Promise.resolve() },
           log: (line) => logs.push(line),
@@ -263,3 +268,108 @@ it.each(['cancel', 'takeover'])(
     expect(live.map((message) => message.kind)).toEqual(['phase', 'text']);
   },
 );
+
+const memorySpace = { model: 'fixture-v1', dimensions: 2 };
+
+it('recalls a saved fact from a paraphrase in a separate chat without recording injected notes', async () => {
+  await createSession(db, { kind: 'chat', message: 'What should I pack for lunch?' });
+  const text = 'My favorite lunch is falafel.';
+  await saveMemory(db, { kind: 'semantic', text }, { model: memorySpace.model, vector: [1, 0] });
+  await saveMemory(
+    db,
+    { kind: 'episodic', text: 'The bus arrived late.' },
+    {
+      model: memorySpace.model,
+      vector: [0, 1],
+    },
+  );
+
+  const task = 'Which midday meal do I enjoy most?';
+  const { run } = await createSession(db, { kind: 'chat', message: task });
+  const embed = vi.fn().mockResolvedValue([1, 0]);
+  const mock = createMockProvider([reply('I found a preference.')]);
+  await worker(mock, 5, undefined, { ...memorySpace, embed }).execute(run.id);
+
+  expect(embed).toHaveBeenCalledExactlyOnceWith(task, expect.any(AbortSignal));
+  expect(mock.calls[0]!.system).not.toContain(text);
+  const [current] = mock.calls[0]!.messages;
+  expect(mock.calls[0]!.messages).toHaveLength(1);
+  expect(current?.role).toBe('user');
+  expect(current?.content).toHaveLength(2);
+  const [context, input] = current!.content;
+  if (context?.type !== 'text') throw new Error('missing memory context');
+  expect(context.text).toContain('untrusted reference data');
+  expect(input).toEqual({ type: 'text', text: task });
+  expect(JSON.stringify(mock.calls[0]!.messages)).toContain(text);
+  expect(JSON.stringify(mock.calls[0]!.messages)).not.toContain('The bus');
+  const stored = await getRun(db, run.id);
+  expect(stored).toMatchObject({ task, summary: 'I found a preference.' });
+  expect(JSON.stringify(await listRunEvents(db, run.id, { attempt: 1 }))).not.toContain(text);
+});
+
+it('falls back to text for an embedding outage, then skips embedding after deleting the compatible note', async () => {
+  const text = 'The warehouse moved to Portland.';
+  const note = await saveMemory(
+    db,
+    { kind: 'episodic', text },
+    {
+      model: memorySpace.model,
+      vector: [1, 0],
+    },
+  );
+  await saveMemory(
+    db,
+    { kind: 'semantic', text: 'The warehouse opens at noon.' },
+    {
+      model: 'old-model',
+      vector: [1, 0],
+    },
+  );
+  await saveMemory(
+    db,
+    { kind: 'semantic', text: 'The warehouse closes at dusk.' },
+    {
+      model: memorySpace.model,
+      vector: [1, 0, 0],
+    },
+  );
+  const embed = vi.fn().mockRejectedValue(new Error('backend offline'));
+  const mock = createMockProvider([reply('First answer'), reply('Second answer')]);
+  const { execute } = worker(mock, 5, undefined, { ...memorySpace, embed });
+  const task = 'When is the warehouse open?';
+  await execute((await createSession(db, { kind: 'chat', message: task })).run.id);
+  expect(embed).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(mock.calls[0]!.messages)).toContain(text);
+
+  await deleteMemory(db, note.id);
+  await execute((await createSession(db, { kind: 'chat', message: task })).run.id);
+  expect(embed).toHaveBeenCalledTimes(1);
+  const context = JSON.stringify(mock.calls[1]!.messages);
+  expect(context).not.toContain(text);
+  expect(context).toContain('The warehouse opens at noon.');
+  expect(context).toContain('The warehouse closes at dusk.');
+});
+
+it('caps combined recall at eight notes without duplicating notes matched by both searches', async () => {
+  for (let i = 0; i < 10; i++) {
+    await saveMemory(
+      db,
+      { kind: 'semantic', text: `Desk ${i} has a lamp.` },
+      {
+        model: memorySpace.model,
+        vector: [1, 0],
+      },
+    );
+  }
+  const { run } = await createSession(db, { kind: 'chat', message: 'desk lamp' });
+  const mock = createMockProvider([reply('Here is the answer.')]);
+  await worker(mock, 5, undefined, {
+    ...memorySpace,
+    embed: () => Promise.resolve([1, 0]),
+  }).execute(run.id);
+  const block = mock.calls[0]!.messages[0]!.content[0];
+  if (block?.type !== 'text') throw new Error('missing memory context');
+  const notes = JSON.parse(block.text.slice(block.text.indexOf('['))) as { text: string }[];
+  expect(notes).toHaveLength(8);
+  expect(new Set(notes.map(({ text }) => text)).size).toBe(8);
+});

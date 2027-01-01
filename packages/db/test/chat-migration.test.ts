@@ -1,4 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
+import { vector } from '@electric-sql/pglite-pgvector';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
@@ -12,7 +13,7 @@ import { testDb } from '../src/testing.ts';
 
 it('upgrades coding sessions, runs, events, commits and publication records in place', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'weft-migrations-'));
-  const client = new PGlite();
+  const client = new PGlite({ extensions: { vector } });
   try {
     const meta = join(dir, 'meta');
     await mkdir(meta);
