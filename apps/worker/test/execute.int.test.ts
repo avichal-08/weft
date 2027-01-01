@@ -415,9 +415,9 @@ describe('conversations', () => {
     const embedder = {
       model: 'fixture',
       dimensions: 2,
-      embed: async () => {
+      embed: () => {
         embeddings++;
-        return [1, 0];
+        return Promise.resolve([1, 0]);
       },
     };
     const code = createMockProvider(fixScript);

@@ -363,7 +363,10 @@ it('caps combined recall at eight notes without duplicating notes matched by bot
   }
   const { run } = await createSession(db, { kind: 'chat', message: 'desk lamp' });
   const mock = createMockProvider([reply('Here is the answer.')]);
-  await worker(mock, 5, undefined, { ...memorySpace, embed: async () => [1, 0] }).execute(run.id);
+  await worker(mock, 5, undefined, {
+    ...memorySpace,
+    embed: () => Promise.resolve([1, 0]),
+  }).execute(run.id);
   const block = mock.calls[0]!.messages[0]!.content[0];
   if (block?.type !== 'text') throw new Error('missing memory context');
   const notes = JSON.parse(block.text.slice(block.text.indexOf('['))) as { text: string }[];
