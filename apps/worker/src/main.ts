@@ -15,6 +15,7 @@ import {
 import { reapSandboxes } from '@weft/sandbox';
 import { Worker } from 'bullmq';
 import { loadEnv } from './env.ts';
+import { braveSearch } from './web-search.ts';
 import { executeRun, REPO_ROOT } from './execute.ts';
 import { reconcileRuns } from './reconcile.ts';
 import { dockerDepsImages, installCache } from './install-cache.ts';
@@ -25,6 +26,7 @@ import type { RunConfig } from './types.ts';
 
 const env = loadEnv();
 const embedder = loadEmbedder();
+const search = env.BRAVE_SEARCH_API_KEY ? braveSearch(env.BRAVE_SEARCH_API_KEY) : undefined;
 const { db, pool } = createDb(env.DATABASE_URL);
 const connection = createRedis(env.REDIS_URL);
 const publisher = createRedis(env.REDIS_URL);
@@ -92,6 +94,7 @@ const worker = new Worker<RunJobData>(
       {
         db,
         embedder,
+        search,
         workerId: env.WORKER_ID,
         sandboxImage: env.SANDBOX_IMAGE,
         createLLM,

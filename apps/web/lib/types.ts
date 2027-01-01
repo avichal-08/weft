@@ -12,6 +12,8 @@ export type Finding = {
 
 export type RunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'error' | 'cancelled';
 
+export type ChatSource = { id: string; url: string; title: string };
+
 export type Run = {
   id: string;
   sessionId: string | null;
@@ -34,6 +36,7 @@ export type Run = {
   outputTokens: number;
   cacheReadTokens: number;
   summary: string | null;
+  chatSources: ChatSource[] | null;
   diff: string | null;
   failureKind: string | null;
   failureDetail: string | null;
@@ -50,7 +53,7 @@ export type FormState = {
 export const ACTIVE: readonly RunStatus[] = ['queued', 'running'];
 
 export type LivePhase = {
-  phase: 'clone' | 'sandbox' | 'restore' | 'setup' | 'agent' | 'verify';
+  phase: 'clone' | 'sandbox' | 'restore' | 'setup' | 'agent' | 'verify' | 'search';
   detail: string | null;
 };
 

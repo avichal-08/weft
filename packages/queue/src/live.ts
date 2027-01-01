@@ -8,7 +8,7 @@ export type LiveEvent = {
   createdAt: string;
 };
 
-export type LivePhase = 'clone' | 'sandbox' | 'restore' | 'setup' | 'agent' | 'verify';
+export type LivePhase = 'clone' | 'sandbox' | 'restore' | 'setup' | 'agent' | 'verify' | 'search';
 
 export type LiveMessage =
   | { kind: 'phase'; attempt: number; phase: LivePhase; detail?: string }

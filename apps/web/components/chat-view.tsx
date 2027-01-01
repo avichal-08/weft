@@ -112,6 +112,36 @@ function Turn({
             />
           )}
           {!active && run.summary && <Prose>{run.summary}</Prose>}
+          {run.kind === 'chat' && run.status === 'succeeded' && run.summary && (
+            <div className="grid gap-2 text-sm text-muted">
+              {!!run.chatSources?.length && (
+                <div>
+                  <p className="font-medium text-fg">Sources</p>
+                  <ul className="mt-1 grid gap-1">
+                    {run.chatSources.map(({ id, title, url }) => (
+                      <li key={id}>
+                        <a
+                          className="hover:text-fg hover:underline"
+                          href={url}
+                          rel="noreferrer"
+                          target="_blank"
+                        >
+                          {id} · {title}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <a
+                className="justify-self-start hover:text-fg hover:underline"
+                href={`/api/runs/${run.id}/markdown`}
+                download
+              >
+                Download Markdown
+              </a>
+            </div>
+          )}
           {!active && <Outcome run={run} />}
           {!active && <Checks findings={findings} />}
           {!active && (

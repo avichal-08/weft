@@ -405,6 +405,23 @@ describe('health', () => {
 });
 
 describe('repository-free sessions', () => {
+  it('serves saved reply and source metadata on the existing chat reads', async () => {
+    const created = await post('/sessions', { kind: 'chat', message: 'Search for council news.' });
+    const id = created.body.run.id as string;
+    const attempt = await claimRun(db, id, 'worker');
+    const saved = {
+      status: 'succeeded',
+      summary: 'Council news [S1](<https://example.org/>)',
+      chatSources: [{ id: 'S1', url: 'https://example.org/', title: 'Council news' }],
+    } as const;
+    await completeRun(db, id, attempt!, { ...saved, chatSources: [...saved.chatSources] });
+
+    const result = await get('/runs/' + id);
+    expect(result.body.run).toMatchObject(saved);
+    const session = await get('/sessions/' + created.body.session.id);
+    expect(session.body.session.turns).toMatchObject([saved]);
+  });
+
   it('creates a chat, rejects modes, and allows only one concurrent follow-up', async () => {
     const created = await post('/sessions', { kind: 'chat', message: 'Hello' });
     expect(created.status).toBe(201);

@@ -1,5 +1,5 @@
 import type { Finding } from '@weft/checks';
-import type { PhaseTiming, PublishState, RunMode } from './types.ts';
+import type { ChatSource, PhaseTiming, PublishState, RunMode } from './types.ts';
 import { sql } from 'drizzle-orm';
 import {
   bigserial,
@@ -88,6 +88,7 @@ export const runs = pgTable(
     cacheReadTokens: integer('cache_read_tokens').notNull().default(0),
 
     summary: text('summary'),
+    chatSources: jsonb('chat_sources').$type<ChatSource[]>(),
     diff: text('diff'),
     failureKind: text('failure_kind'),
     failureDetail: text('failure_detail'),

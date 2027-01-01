@@ -209,8 +209,11 @@ export async function executeRun(deps: WorkerDeps, runId: string): Promise<RunOu
         executeChat({
           db,
           embedder: deps.embedder,
+          search: deps.search,
+          onSearch: () => phase('search'),
           run,
           createLLM,
+          followUp: (request) => deps.createLLM(config).complete(request),
           signal: abort.signal,
           ...(deps.live ? { onText: (event) => text.push(1, event) } : {}),
         }),

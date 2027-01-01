@@ -18,6 +18,7 @@ import type { LivePhase, RunEvent, ToolEventData } from '@/lib/types';
 import { MarkdownText } from './markdown';
 
 const PHASES: Record<LivePhase['phase'], string> = {
+  search: 'Searching the web',
   clone: 'Cloning the repository',
   sandbox: 'Starting the sandbox',
   restore: 'Restoring earlier changes',

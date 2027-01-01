@@ -48,7 +48,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> 
   };
 }
 
-export const getRun = (id: string) => call<{ run: Run }>(`/runs/${id}`);
+export const getRun = (id: string) => call<{ run: Run }>(`/runs/${encodeURIComponent(id)}`);
 export const getRunEvents = (id: string) =>
   call<{ attempt: number; status: string; events: RunEvent[] }>(`/runs/${id}/events?limit=1000`);
 

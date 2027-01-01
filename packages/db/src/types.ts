@@ -28,9 +28,12 @@ export type RunUsage = {
   cacheReadTokens: number;
 };
 
+export type ChatSource = { id: string; url: string; title: string };
+
 export type CompleteRunInput = Partial<RunUsage> & {
   status: 'succeeded' | 'failed' | 'error';
   summary?: string;
+  chatSources?: ChatSource[];
   diff?: string;
   failureKind?: string;
   failureDetail?: string;

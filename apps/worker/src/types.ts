@@ -2,6 +2,7 @@ import type { Db } from '@weft/db';
 import type { Embedder, LLMProvider, RetryOptions } from '@weft/llm';
 import type { LiveMessage } from '@weft/queue';
 import type { InstallCache } from './install-cache.ts';
+import type { WebSearch } from './web-search.ts';
 import type { SessionSandboxes } from './session-sandboxes.ts';
 
 export type RunConfig = {
@@ -14,6 +15,7 @@ export type RunConfig = {
 export type WorkerDeps = {
   db: Db;
   embedder?: Embedder | undefined;
+  search?: WebSearch | undefined;
   workerId: string;
   sandboxImage: string;
   createLLM: (config: RunConfig) => LLMProvider;
