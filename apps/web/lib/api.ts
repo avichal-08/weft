@@ -103,6 +103,7 @@ type Memory = {
   kind: 'semantic' | 'episodic';
   text: string;
   createdAt: string;
+  embeddingStatus: 'embedded' | 'text_only';
 };
 
 export const listMemories = () => call<{ memories: Memory[] }>('/memories', { cache: 'no-store' });

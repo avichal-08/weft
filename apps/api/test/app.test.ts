@@ -12,7 +12,7 @@ import {
 } from '@weft/db';
 import { reset, testDb, type TestDb } from '@weft/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createMockProvider } from '@weft/llm';
+import { createMockProvider, type Embedder } from '@weft/llm';
 import type { PublishJobData } from '@weft/queue';
 import { createApp } from '../src/app.ts';
 import { fakeLive } from './fake-live.ts';
@@ -26,15 +26,14 @@ let queueDown: boolean;
 let checks: Record<string, boolean>;
 const embed = vi.fn((text: string) =>
   text.includes('outage')
-    ? Promise.reject(new Error('embedding unavailable'))
+    ? Promise.reject(new Error('private provider failure'))
     : Promise.resolve([1, 0]),
 );
 
-beforeAll(async () => {
-  db = await testDb();
-  const app = createApp({
+function createTestApp(embedder?: Embedder) {
+  return createApp({
     db,
-    embedder: { model: 'fixture', dimensions: 2, embed },
+    embedder,
     enqueue: (runId) => {
       if (queueDown) return Promise.reject(new Error('redis down'));
       queued.push(runId);
@@ -49,7 +48,11 @@ beforeAll(async () => {
     ready: () => Promise.resolve(checks),
     live: () => fakeLive().reader(),
   });
-  server = app.listen(0);
+}
+
+beforeAll(async () => {
+  db = await testDb();
+  server = createTestApp({ model: 'fixture', dimensions: 2, embed }).listen(0);
   base = `http://localhost:${(server.address() as AddressInfo).port}`;
 });
 
@@ -483,28 +486,43 @@ describe('repository-free sessions', () => {
   });
 });
 
-it('saves and lists explicit memories, including text-only notes during an outage, and deletes them', async () => {
-  const save = (kind: string, text: string) =>
-    fetch(base + '/memories', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ kind, text }),
-    });
+type ApiMemory = Omit<Memory, 'createdAt'> & { createdAt: string };
 
+const save = (kind: string, text: string, apiBase = base) =>
+  fetch(apiBase + '/memories', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ kind, text }),
+  });
+
+it('reports embedded and text-only memories on save and list, and preserves text recall after an outage', async () => {
   expect((await save('semantic', 'a'.repeat(301))).status).toBe(400);
   expect((await save('automatic', 'Invalid kind')).status).toBe(400);
   expect((await save('semantic', '  ')).status).toBe(400);
   expect(embed).not.toHaveBeenCalled();
-  expect((await save('semantic', '🌿'.repeat(300))).status).toBe(201);
+
+  const embedded = await save('semantic', '🌿'.repeat(300));
+  expect(embedded.status).toBe(201);
+  const { memory: embeddedNote } = (await embedded.json()) as { memory: ApiMemory };
+  expect(embeddedNote.embeddingStatus).toBe('embedded');
+  expect(Object.keys(embeddedNote).sort()).toEqual([
+    'createdAt',
+    'embeddingStatus',
+    'id',
+    'kind',
+    'text',
+  ]);
 
   const saved = await save('episodic', '  The warehouse had an outage.  ');
   expect(saved.status).toBe(201);
-  type ApiMemory = Omit<Memory, 'createdAt'> & { createdAt: string };
-  const { memory } = (await saved.json()) as { memory: ApiMemory };
-  expect(Object.keys(memory).sort()).toEqual(['createdAt', 'id', 'kind', 'text']);
+  const body = (await saved.json()) as { memory: ApiMemory };
+  expect(Object.keys(body)).toEqual(['memory']);
+  const { memory } = body;
+  expect(Object.keys(memory).sort()).toEqual(Object.keys(embeddedNote).sort());
   expect(memory.id).toMatch(/^[0-9a-f-]{36}$/);
   expect(memory.kind).toBe('episodic');
   expect(memory.text).toBe('The warehouse had an outage.');
+  expect(memory.embeddingStatus).toBe('text_only');
   expect(Number.isFinite(Date.parse(memory.createdAt))).toBe(true);
   expect(embed.mock.calls).toEqual([
     ['🌿'.repeat(300), undefined],
@@ -512,9 +530,30 @@ it('saves and lists explicit memories, including text-only notes during an outag
   ]);
   const listed = await fetch(base + '/memories');
   expect(listed.headers.get('cache-control')).toBe('no-store');
-  expect(((await listed.json()) as { memories: ApiMemory[] }).memories).toContainEqual(memory);
+  const { memories } = (await listed.json()) as { memories: ApiMemory[] };
+  expect(memories).toHaveLength(2);
+  expect(memories).toContainEqual(memory);
+  expect(memories).toContainEqual(embeddedNote);
   expect(await recallMemories(db, 'warehouse')).toMatchObject([{ id: memory.id }]);
   expect((await fetch(base + '/memories/' + memory.id, { method: 'DELETE' })).status).toBe(200);
   expect(await recallMemories(db, 'warehouse')).toEqual([]);
   expect((await fetch(base + '/memories/' + memory.id, { method: 'DELETE' })).status).toBe(404);
+});
+
+it('reports a text-only memory on save and list when embeddings are disabled', async () => {
+  const disabled = createTestApp().listen(0);
+  const disabledBase = `http://localhost:${(disabled.address() as AddressInfo).port}`;
+  try {
+    const saved = await save('semantic', 'I prefer peppermint tea.', disabledBase);
+    expect(saved.status).toBe(201);
+    const { memory } = (await saved.json()) as { memory: ApiMemory };
+    expect(memory.embeddingStatus).toBe('text_only');
+    expect(embed).not.toHaveBeenCalled();
+    const listed = await fetch(disabledBase + '/memories');
+    expect(listed.status).toBe(200);
+    expect(await listed.json()).toEqual({ memories: [memory] });
+    expect(await recallMemories(db, 'peppermint')).toMatchObject([{ id: memory.id }]);
+  } finally {
+    disabled.close();
+  }
 });

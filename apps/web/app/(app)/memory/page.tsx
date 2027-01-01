@@ -26,6 +26,8 @@ async function MemoryContent() {
                     {note.kind === 'semantic' ? 'Fact or preference' : 'Event or decision'}
                     {' · '}
                     <time dateTime={note.createdAt}>{note.createdAt.slice(0, 10)}</time>
+                    {' · '}
+                    {note.embeddingStatus === 'embedded' ? 'Embedding saved' : 'Text-only'}
                   </p>
                   <p className="mt-1 text-sm break-words whitespace-pre-wrap">{note.text}</p>
                 </div>

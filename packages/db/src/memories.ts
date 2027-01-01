@@ -9,7 +9,16 @@ const note = {
   createdAt: memories.createdAt,
 };
 
-export type Memory = Pick<typeof memories.$inferSelect, keyof typeof note>;
+type EmbeddingStatus = 'embedded' | 'text_only';
+
+const savedNote = {
+  ...note,
+  embeddingStatus: sql<EmbeddingStatus>`case when ${memories.embedding} is null then 'text_only' else 'embedded' end`,
+};
+
+export type Memory = Pick<typeof memories.$inferSelect, keyof typeof note> & {
+  embeddingStatus: EmbeddingStatus;
+};
 type EmbeddingSpace = { model: string; dimensions: number };
 type MemoryEmbedding = { model: string; vector: number[] };
 
@@ -25,12 +34,12 @@ export async function saveMemory(
       embeddingModel: embedding?.model ?? null,
       embedding: embedding?.vector ?? null,
     })
-    .returning(note);
+    .returning(savedNote);
   return saved!;
 }
 
 export function listMemories(db: Db) {
-  return db.select(note).from(memories).orderBy(desc(memories.createdAt), desc(memories.id));
+  return db.select(savedNote).from(memories).orderBy(desc(memories.createdAt), desc(memories.id));
 }
 
 export async function deleteMemory(db: Db, id: string): Promise<boolean> {
