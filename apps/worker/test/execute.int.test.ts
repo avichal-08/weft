@@ -12,6 +12,7 @@ import {
   createSession,
   getRun,
   listRunEvents,
+  saveMemory,
 } from '@weft/db';
 import { reset, testDb, type TestDb } from '@weft/db/testing';
 import {
@@ -408,7 +409,20 @@ describe('conversations', () => {
 
   it('keeps an Ask turn read-only and carries the earlier changes forward', async () => {
     const { session: s, run: first } = await session('node --test');
-    await executeRun(deps(createMockProvider(fixScript)), first.id);
+    const memory = 'To fix the add function, remember the private fixture phrase.';
+    await saveMemory(db, { kind: 'semantic', text: memory }, { model: 'fixture', vector: [1, 0] });
+    let embeddings = 0;
+    const embedder = {
+      model: 'fixture',
+      dimensions: 2,
+      embed: async () => {
+        embeddings++;
+        return [1, 0];
+      },
+    };
+    const code = createMockProvider(fixScript);
+    await executeRun(deps(code, { embedder }), first.id);
+    expect(JSON.stringify(code.calls)).not.toContain(memory);
     const fixed = (await getRun(db, first.id))!.diff;
 
     const next = await addTurn(db, s.id, 'Why did add fail before?', 'ask');
@@ -418,7 +432,9 @@ describe('conversations', () => {
       call('view_file', { path: 'src/math.js' }),
       say('It subtracted instead of adding.'),
     ]);
-    const outcome = await executeRun(deps(ask), next.run.id);
+    const outcome = await executeRun(deps(ask, { embedder }), next.run.id);
+    expect(JSON.stringify(ask.calls)).not.toContain(memory);
+    expect(embeddings).toBe(0);
     expect(outcome).toMatchObject({ kind: 'completed', status: 'succeeded' });
 
     expect(ask.calls[0]!.tools!.map((t) => t.name)).toEqual(['grep', 'glob', 'view_file']);

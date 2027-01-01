@@ -1,6 +1,15 @@
 'use client';
 
-import { LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, SquarePen, X } from 'lucide-react';
+import {
+  Bookmark,
+  LogOut,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  SquarePen,
+  X,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { logoutAction } from '@/app/login/actions';
@@ -59,6 +68,12 @@ function Panel({
           className="flex items-center justify-center gap-1.5 rounded-full bg-fg px-3 py-2 text-[13px] font-medium text-bg transition hover:opacity-90"
         >
           <Plus className="size-4" strokeWidth={2.25} /> New chat
+        </Link>
+        <Link
+          href="/memory"
+          className="mt-2 flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted hover:bg-surface-2 hover:text-fg"
+        >
+          <Bookmark className="size-4" /> Memory
         </Link>
       </div>
       <nav className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-2 pb-4">
@@ -153,6 +168,9 @@ export function SidebarFrame({ list, account }: { list: ReactNode; account: Reac
           </button>
           <Link href="/chat" className={iconButton} title="New chat" aria-label="New chat">
             <Plus className="size-4" />
+          </Link>
+          <Link href="/memory" className={iconButton} title="Memory" aria-label="Memory">
+            <Bookmark className="size-4" />
           </Link>
           <form action={logoutAction} className="mt-auto">
             <button className={iconButton} title="Sign out" aria-label="Sign out">

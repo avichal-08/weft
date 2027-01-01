@@ -1,5 +1,8 @@
 import {
   addTurn,
+  deleteMemory,
+  listMemories,
+  saveMemory,
   latestWork,
   cancelRun,
   createRun,
@@ -15,7 +18,8 @@ import {
   listSessions,
 } from '@weft/db';
 import express, { type ErrorRequestHandler, type Express } from 'express';
-import { ZodError } from 'zod';
+import { z, ZodError } from 'zod';
+import { tryEmbed } from '@weft/llm';
 import {
   commitBody,
   createRunBody,
@@ -31,6 +35,17 @@ import {
 import { draftCommitMessage } from './commit-message.ts';
 import { parseCursor, streamRun } from './stream.ts';
 import type { AppDeps } from './types.ts';
+
+const memoryBody = z.strictObject({
+  kind: z.enum(['semantic', 'episodic']),
+  text: z
+    .string()
+    .trim()
+    .min(1)
+    .refine((text) => [...text].length <= 300 && !text.includes('\0'), {
+      message: 'Use up to 300 characters of plain text.',
+    }),
+});
 
 const errorHandler: ErrorRequestHandler = (err: unknown, _req, res, _next) => {
   if (err instanceof ZodError) {
@@ -65,6 +80,26 @@ export function createApp(deps: AppDeps): Express {
   app.get('/readyz', async (_req, res) => {
     const checks = await deps.ready();
     res.status(Object.values(checks).every(Boolean) ? 200 : 503).json(checks);
+  });
+
+  app.get('/memories', async (_req, res) => {
+    res.set('Cache-Control', 'no-store').json({ memories: await listMemories(deps.db) });
+  });
+
+  app.post('/memories', async (req, res) => {
+    const input = memoryBody.parse(req.body);
+    const embedding = deps.embedder && (await tryEmbed(deps.embedder, input.text));
+    const memory = await saveMemory(deps.db, input, embedding);
+    res.status(201).location(`/memories/${memory.id}`).json({ memory });
+  });
+
+  app.delete('/memories/:id', async (req, res) => {
+    const { id } = runIdParam.parse(req.params);
+    if (!(await deleteMemory(deps.db, id))) {
+      res.status(404).json({ error: 'not_found' });
+      return;
+    }
+    res.json({ deleted: true });
   });
 
   app.post('/runs', async (req, res) => {

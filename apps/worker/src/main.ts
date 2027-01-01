@@ -1,5 +1,5 @@
 import { createDb } from '@weft/db';
-import { createProvider, loadLLMConfig } from '@weft/llm';
+import { createProvider, loadEmbedder, loadLLMConfig } from '@weft/llm';
 import { readFileSync } from 'node:fs';
 import { githubApp } from '@weft/github';
 import {
@@ -24,6 +24,7 @@ import { handlePublish } from './publish-job.ts';
 import type { RunConfig } from './types.ts';
 
 const env = loadEnv();
+const embedder = loadEmbedder();
 const { db, pool } = createDb(env.DATABASE_URL);
 const connection = createRedis(env.REDIS_URL);
 const publisher = createRedis(env.REDIS_URL);
@@ -90,6 +91,7 @@ const worker = new Worker<RunJobData>(
     const outcome = await executeRun(
       {
         db,
+        embedder,
         workerId: env.WORKER_ID,
         sandboxImage: env.SANDBOX_IMAGE,
         createLLM,

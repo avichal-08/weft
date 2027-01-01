@@ -97,3 +97,16 @@ export const sendMessage = (id: string, message: string, mode?: RunMode) =>
     method: 'POST',
     body: JSON.stringify({ message, mode }),
   });
+
+type Memory = {
+  id: string;
+  kind: 'semantic' | 'episodic';
+  text: string;
+  createdAt: string;
+};
+
+export const listMemories = () => call<{ memories: Memory[] }>('/memories', { cache: 'no-store' });
+export const saveMemory = (body: unknown) =>
+  call<{ memory: Memory }>('/memories', { method: 'POST', body: JSON.stringify(body) });
+export const deleteMemory = (id: string) =>
+  call<{ deleted: true }>(`/memories/${encodeURIComponent(id)}`, { method: 'DELETE' });

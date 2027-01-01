@@ -1,5 +1,5 @@
 import { createDb } from '@weft/db';
-import { createProvider, loadLLMConfig } from '@weft/llm';
+import { createProvider, loadEmbedder, loadLLMConfig } from '@weft/llm';
 import {
   createPublishQueue,
   createRedis,
@@ -25,6 +25,7 @@ const ok = (p: Promise<unknown>) =>
 
 const app = createApp({
   db,
+  embedder: loadEmbedder(),
   enqueue: (runId) => enqueueRun(queue, runId),
   enqueuePublish: (job) => enqueuePublish(publishQueue, job),
   createLLM: (config) =>

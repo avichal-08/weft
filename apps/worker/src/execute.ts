@@ -208,6 +208,7 @@ export async function executeRun(deps: WorkerDeps, runId: string): Promise<RunOu
       const { outcome, modelEvent } = await timed('agent', () =>
         executeChat({
           db,
+          embedder: deps.embedder,
           run,
           createLLM,
           signal: abort.signal,

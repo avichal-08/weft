@@ -1,5 +1,5 @@
 import type { Db } from '@weft/db';
-import type { LLMProvider } from '@weft/llm';
+import type { Embedder, LLMProvider } from '@weft/llm';
 import type { LiveEntry, PublishJobData } from '@weft/queue';
 
 export type LiveReader = {
@@ -9,6 +9,7 @@ export type LiveReader = {
 
 export type AppDeps = {
   db: Db;
+  embedder?: Embedder | undefined;
   enqueue: (runId: string) => Promise<void>;
   enqueuePublish: (job: PublishJobData) => Promise<void>;
   createLLM?: (config: Record<string, unknown>) => LLMProvider;

@@ -244,3 +244,17 @@ costs only its volume and Elastic IP, and keeps the IP, so DNS stays valid.
   readable by uid 1000 (`ls -ln github-app.pem` should show 1000; `sudo chown 1000:1000` if not).
 - **The instance type isn't offered:** some accounts and regions restrict instance types; any x86
   type with 2 vCPU and 8 GiB (`t3.large`, `m7i.large`) runs the same stack.
+
+## Assistant memory
+
+The database must have pgvector available before running the migrations. Migration
+`0010_memories` enables the `vector` extension, so run migrations as a role allowed
+to create it or have the database administrator enable it first.
+
+The API and worker use the same optional OpenAI-compatible embedding service.
+Set `EMBEDDING_MODEL` to enable it, `EMBEDDING_BASE_URL` to its API base (defaults to
+`https://api.openai.com/v1`), `EMBEDDING_DIMENSIONS` to the model's output size
+(defaults to `1536`), and `EMBEDDING_API_KEY` if the service requires a bearer token.
+The service receives saved notes and, when compatible embeddings exist, the
+current message from repository-free chat. Text recall works without embedding
+configuration and when an embedding request fails.
