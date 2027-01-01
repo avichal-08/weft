@@ -126,9 +126,9 @@ describe('schedule operations', () => {
     expect(listed.headers.get('cache-control')).toBe('no-store');
     expect(listed.body.schedules).toEqual([{ ...schedule, latest: null }]);
     expect((await post(`/schedules/${schedule.id}/pause`, {})).status).toBe(200);
-    expect((await api('/schedules')).body.schedules).toMatchObject([
-      { id: schedule.id, nextRunAt: null, pausedAt: expect.any(String), latest: null },
-    ]);
+    const paused = (await api('/schedules')).body.schedules as { pausedAt: string | null }[];
+    expect(paused).toMatchObject([{ id: schedule.id, nextRunAt: null, latest: null }]);
+    expect(paused[0]?.pausedAt).toBeTypeOf('string');
     expect((await post('/schedules/164e1241-f835-491c-895e-63bb9dca51bc/pause', {})).status).toBe(
       404,
     );
