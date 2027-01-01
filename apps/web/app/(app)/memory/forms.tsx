@@ -9,8 +9,8 @@ export function SaveMemoryForm() {
   const [text, setText] = useState('');
   const length = [...text].length;
   const [error, action, pending] = useActionState(
-    async (previous: string | null, form: FormData) => {
-      const result = await saveMemoryAction(previous, form);
+    async (_previous: string | null, form: FormData) => {
+      const result = await saveMemoryAction(form);
       if (!result) setText('');
       return result;
     },

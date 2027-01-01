@@ -501,12 +501,11 @@ it('saves and lists explicit memories, including text-only notes during an outag
   expect(saved.status).toBe(201);
   type ApiMemory = Omit<Memory, 'createdAt'> & { createdAt: string };
   const { memory } = (await saved.json()) as { memory: ApiMemory };
-  expect(memory).toEqual({
-    id: expect.any(String),
-    kind: 'episodic',
-    text: 'The warehouse had an outage.',
-    createdAt: expect.any(String),
-  });
+  expect(Object.keys(memory).sort()).toEqual(['createdAt', 'id', 'kind', 'text']);
+  expect(memory.id).toMatch(/^[0-9a-f-]{36}$/);
+  expect(memory.kind).toBe('episodic');
+  expect(memory.text).toBe('The warehouse had an outage.');
+  expect(Number.isFinite(Date.parse(memory.createdAt))).toBe(true);
   expect(embed.mock.calls).toEqual([
     ['🌿'.repeat(300), undefined],
     [memory.text, undefined],
