@@ -97,13 +97,14 @@ function Turn({
           {active ? (
             <LiveWorkLog
               runId={run.id}
+              kind={run.kind}
               attempt={attempt}
               events={events}
               startedAt={run.startedAt}
             />
           ) : (
             <WorkLog
-              events={events}
+              events={run.kind === 'chat' && run.status === 'cancelled' ? [] : events}
               active={false}
               startedAt={run.startedAt}
               finishedAt={run.finishedAt}

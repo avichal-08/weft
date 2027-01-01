@@ -23,21 +23,21 @@ const providerFailures: Partial<Record<LLMErrorKind, string>> = {
   bad_request: 'The model provider rejected the request.',
 };
 
+type ChatModelEvent = Extract<AgentEvent, { type: 'llm' }>;
+
 export async function executeChat({
   db,
   run,
   createLLM,
   signal,
-  onEvent,
   onText,
 }: {
   db: Db;
   run: Run;
   createLLM: () => LLMProvider;
   signal: AbortSignal;
-  onEvent: (event: AgentEvent) => void;
   onText?: (event: TextEvent) => void;
-}): Promise<CompleteRunInput> {
+}): Promise<{ outcome: CompleteRunInput; modelEvent?: ChatModelEvent }> {
   const prior = await listChatHistory(db, run.sessionId!, run.turn!, HISTORY_TURNS);
   const message = (role: Message['role'], text: string): Message => ({
     role,
@@ -79,9 +79,11 @@ export async function executeChat({
     if (!signal.aborted && streamed) onText?.({ type: 'reset' });
     const kind = signal.aborted ? 'aborted' : err instanceof LLMError ? err.kind : 'unknown';
     return {
-      status: 'error',
-      failureKind: 'llm_' + kind,
-      failureDetail: providerFailures[kind] ?? 'The model provider could not complete the reply.',
+      outcome: {
+        status: 'error',
+        failureKind: 'llm_' + kind,
+        failureDetail: providerFailures[kind] ?? 'The model provider could not complete the reply.',
+      },
     };
   }
 
@@ -117,13 +119,15 @@ export async function executeChat({
   }
 
   if (outcome.status !== 'succeeded' && streamed) onText?.({ type: 'reset' });
-  onEvent({
-    type: 'llm',
-    step: 1,
-    stopReason,
-    usage,
-    latencyMs,
-    text: outcome.summary ?? '',
-  });
-  return outcome;
+  return {
+    outcome,
+    modelEvent: {
+      type: 'llm',
+      step: 1,
+      stopReason,
+      usage,
+      latencyMs,
+      text: outcome.summary ?? '',
+    },
+  };
 }

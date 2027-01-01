@@ -109,11 +109,12 @@ export async function executeRun(deps: WorkerDeps, runId: string): Promise<RunOu
     lose,
   );
 
-  const live = (message: LiveMessage) => {
-    if (!deps.live || fenced) return;
-    deps.live(runId, message).catch((err: unknown) => {
+  const publishLive = (message: LiveMessage) =>
+    deps.live?.(runId, message).catch((err: unknown) => {
       log(`live publish failed: ${err instanceof Error ? err.message : String(err)}`);
     });
+  const live = (message: LiveMessage) => {
+    if (!fenced) void publishLive(message);
   };
   const text = textStream((chunk) => live({ kind: 'text', attempt, ...chunk }));
   const phase = (name: LivePhase, detail?: string) =>
@@ -134,21 +135,41 @@ export async function executeRun(deps: WorkerDeps, runId: string): Promise<RunOu
     });
   };
 
-  const finish = async (outcome: CompleteRunInput): Promise<RunOutcome> => {
+  const finish = async (
+    outcome: CompleteRunInput,
+    modelEvent?: Extract<AgentEvent, { type: 'llm' }>,
+  ): Promise<RunOutcome> => {
     text.close();
     flushEvents();
     await progress;
     if (fenced) return { kind: 'fenced' };
+    if (modelEvent) log(describeEvent(modelEvent));
     log(`timings: ${describeTimings(timings)}`);
-    const recorded = await completeRun(db, runId, attempt, {
-      steps: usage.steps,
-      inputTokens: usage.inputTokens,
-      outputTokens: usage.outputTokens,
-      cacheReadTokens: usage.cacheReadTokens,
-      timings,
-      ...outcome,
-    });
-    if (recorded) live({ kind: 'end', attempt });
+    const finalEvent = modelEvent && toRunEvent(modelEvent, seq++);
+    const recorded = await completeRun(
+      db,
+      runId,
+      attempt,
+      {
+        ...(modelEvent ? { steps: modelEvent.step, ...modelEvent.usage } : usage),
+        timings,
+        ...outcome,
+      },
+      finalEvent,
+    );
+    if (run.kind === 'chat') {
+      if (!recorded) return { kind: 'fenced' };
+      if (finalEvent) {
+        await publishLive({
+          kind: 'event',
+          attempt,
+          event: { ...finalEvent, createdAt: new Date().toISOString() },
+        });
+      }
+      await publishLive({ kind: 'end', attempt });
+    } else if (recorded) {
+      live({ kind: 'end', attempt });
+    }
     return { kind: 'completed', status: outcome.status, recorded };
   };
 
@@ -184,17 +205,16 @@ export async function executeRun(deps: WorkerDeps, runId: string): Promise<RunOu
   try {
     if (run.kind === 'chat') {
       phase('agent');
-      const outcome = await timed('agent', () =>
+      const { outcome, modelEvent } = await timed('agent', () =>
         executeChat({
           db,
           run,
           createLLM,
           signal: abort.signal,
-          onEvent,
           ...(deps.live ? { onText: (event) => text.push(1, event) } : {}),
         }),
       );
-      return await finish(outcome);
+      return await finish(outcome, modelEvent);
     }
 
     const { repoUrl, mode } = run;

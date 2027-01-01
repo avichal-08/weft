@@ -1,4 +1,4 @@
-import type { RunEvent } from './types';
+import type { Run, RunEvent } from './types';
 
 const TRACE_ARG_LIMIT = 2000;
 
@@ -28,4 +28,14 @@ export function streamingReply(events: RunEvent[], texts: StepTexts): string | n
   const done = events.find((e) => e.type === 'llm' && e.step === step);
   if (done?.type === 'llm' && done.data.stopReason === 'tool_use') return null;
   return text;
+}
+
+export function finalReply(
+  kind: Run['kind'],
+  status: Run['status'] | null,
+  events: RunEvent[],
+  texts: StepTexts,
+): string | null {
+  if (kind === 'chat') return status === 'succeeded' ? replyFrom(events) : null;
+  return replyFrom(events) ?? (status === 'cancelled' ? null : streamingReply(events, texts));
 }

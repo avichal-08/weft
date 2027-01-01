@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyText, replyFrom, streamingReply } from '../lib/reply';
+import { applyText, finalReply, replyFrom, streamingReply } from '../lib/reply';
 import type { RunEvent } from '../lib/types';
 
 const tool = (name: string, args: Record<string, unknown> = {}): RunEvent => ({
@@ -55,5 +55,20 @@ describe('streamingReply', () => {
     expect(streamingReply([llm('Looking.', 'tool_use', 1)], { 1: 'Looking.' })).toBeNull();
     expect(streamingReply([], { 1: '  ' })).toBeNull();
     expect(streamingReply([], {})).toBeNull();
+  });
+});
+
+describe('finalReply', () => {
+  it('discards buffered text and any legacy reply event when a chat is cancelled', () => {
+    expect(finalReply('chat', 'cancelled', [], { 1: 'Partial answer' })).toBeNull();
+    expect(finalReply('chat', 'cancelled', [llm('Late answer')], {})).toBeNull();
+  });
+
+  it('uses the committed event for successful chat and retains the coding fallback', () => {
+    const texts = { 1: 'Partial answer' };
+    expect(finalReply('chat', 'succeeded', [llm('Final answer')], texts)).toBe('Final answer');
+    expect(finalReply('chat', 'succeeded', [], texts)).toBeNull();
+    expect(finalReply('coding', 'succeeded', [], texts)).toBe('Partial answer');
+    expect(finalReply('coding', 'cancelled', [], texts)).toBeNull();
   });
 });

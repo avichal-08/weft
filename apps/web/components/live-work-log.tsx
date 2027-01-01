@@ -2,21 +2,23 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import type { LivePhase, RunEvent } from '@/lib/types';
-import { applyText, replyFrom, streamingReply, type StepTexts, type TextChunk } from '@/lib/reply';
+import type { LivePhase, Run, RunEvent } from '@/lib/types';
+import { applyText, finalReply, streamingReply, type StepTexts, type TextChunk } from '@/lib/reply';
 import { MarkdownText } from './markdown';
 import { WorkLog } from './work-log';
 
 type Live = { attempt: number; events: RunEvent[]; phase: LivePhase | null; texts: StepTexts };
-type Done = { reply: string | null; finishedAt: string };
+type Done = { reply: string | null; finishedAt: string; status: Run['status'] | null };
 
 export function LiveWorkLog({
   runId,
+  kind,
   attempt,
   events,
   startedAt,
 }: {
   runId: string;
+  kind: Run['kind'];
   attempt: number;
   events: RunEvent[];
   startedAt: string | null;
@@ -50,24 +52,22 @@ export function LiveWorkLog({
     source.addEventListener('event', (e) => {
       const event = JSON.parse(e.data) as RunEvent;
       cursor.current = { ...cursor.current, after: event.seq };
-      setLive((l) => {
-        if (l.events.some((x) => x.seq === event.seq)) return l;
-        latest.current = [...l.events, event];
-        return { ...l, events: latest.current };
-      });
+      if (latest.current.some((x) => x.seq === event.seq)) return;
+      const events = (latest.current = [...latest.current, event]);
+      setLive((l) => ({ ...l, events }));
     });
     source.addEventListener('text', (e) => {
       const chunk = JSON.parse(e.data) as TextChunk;
-      setLive((l) => {
-        latestTexts.current = applyText(l.texts, chunk);
-        return { ...l, texts: latestTexts.current };
-      });
+      const texts = (latestTexts.current = applyText(latestTexts.current, chunk));
+      setLive((l) => ({ ...l, texts }));
     });
-    source.addEventListener('end', () => {
+    source.addEventListener('end', (e) => {
+      const { status } = JSON.parse(e.data) as { status: Done['status'] };
       source.close();
       setDone({
-        reply: replyFrom(latest.current) ?? streamingReply(latest.current, latestTexts.current),
+        reply: finalReply(kind, status, latest.current, latestTexts.current),
         finishedAt: new Date().toISOString(),
+        status,
       });
       router.refresh();
     });
@@ -80,13 +80,13 @@ export function LiveWorkLog({
       clearTimeout(timer);
       source.close();
     };
-  }, [runId, retry, router]);
+  }, [kind, runId, retry, router]);
 
   if (done) {
     return (
       <>
         <WorkLog
-          events={live.events}
+          events={kind === 'chat' && done.status === 'cancelled' ? [] : live.events}
           active={false}
           startedAt={since}
           finishedAt={done.finishedAt}

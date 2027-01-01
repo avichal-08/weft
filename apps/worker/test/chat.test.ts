@@ -44,7 +44,11 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function worker(llm: LLMProvider, watchIntervalMs = 5) {
+function worker(
+  llm: LLMProvider,
+  watchIntervalMs = 5,
+  onLive?: (message: LiveMessage) => void | Promise<void>,
+) {
   const live: LiveMessage[] = [];
   const logs: string[] = [];
   return {
@@ -62,7 +66,7 @@ function worker(llm: LLMProvider, watchIntervalMs = 5) {
           log: (line) => logs.push(line),
           live: (_id, message) => {
             live.push(message);
-            return Promise.resolve();
+            return Promise.resolve(onLive?.(message));
           },
         },
         id,
@@ -94,7 +98,13 @@ it('keeps only the newest eight completed exchanges, streams the answer, and rec
       usage: { inputTokens: 100, outputTokens: 5, cacheReadTokens: 2 },
     },
   ]);
-  const { execute, live } = worker(mock);
+  let replyAtPublish: Awaited<ReturnType<typeof getRun>>;
+  let traceAtPublish: Awaited<ReturnType<typeof listRunEvents>> | undefined;
+  const { execute, live } = worker(mock, 5, async (message) => {
+    if (message.kind !== 'event') return;
+    replyAtPublish = await getRun(db, current.id);
+    traceAtPublish = await listRunEvents(db, current.id, { attempt: 1 });
+  });
   await expect(execute(current.id)).resolves.toMatchObject({ status: 'succeeded', recorded: true });
   const request = mock.calls[0]!;
   expect(request.tools).toBeUndefined();
@@ -116,7 +126,9 @@ it('keeps only the newest eight completed exchanges, streams the answer, and rec
     offset: 0,
     text: 'The new answer.',
   });
-  expect(await getRun(db, current.id)).toMatchObject({
+  expect(live.map((event) => event.kind)).toEqual(['phase', 'text', 'event', 'end']);
+  expect(replyAtPublish).toMatchObject({
+    status: 'succeeded',
     summary: 'The new answer.',
     steps: 1,
     inputTokens: 100,
@@ -125,7 +137,7 @@ it('keeps only the newest eight completed exchanges, streams the answer, and rec
     diff: null,
     checks: null,
   });
-  expect(await listRunEvents(db, current.id, { attempt: 1 })).toMatchObject([
+  expect(traceAtPublish).toMatchObject([
     { type: 'llm', step: 1, data: { text: 'The new answer.', usage: { outputTokens: 5 } } },
   ]);
   expect(cloneRepo).not.toHaveBeenCalled();
@@ -209,3 +221,45 @@ it.each(['cancel', 'takeover'])('discards a late reply after %s', async (action)
   expect(await listRunEvents(db, run.id, { attempt: 1 })).toEqual([]);
   expect(live.map((event) => event.kind)).toEqual(['phase']);
 });
+
+it.each(['cancel', 'takeover'])(
+  'fences the reply when %s commits before the watch poll',
+  async (action) => {
+    const { run } = await createSession(db, { kind: 'chat', message: 'Hello' });
+    const started = deferred<CompletionRequest>();
+    const streamed = deferred<void>();
+    const late = deferred<CompletionResponse>();
+    const mock = createMockProvider([reply('Late reply')]);
+    const { execute, live } = worker(
+      {
+        ...mock,
+        complete: (request) => {
+          started.resolve(request);
+          return late.promise;
+        },
+      },
+      2 ** 31 - 1,
+      (message) => {
+        if (message.kind === 'text') streamed.resolve();
+      },
+    );
+    const running = execute(run.id);
+    const { signal, onText } = await started.promise;
+    onText?.({ type: 'text', text: 'Partial answer' });
+    await streamed.promise;
+    const response = await mock.complete({ system: '', messages: [] });
+
+    if (action === 'cancel') expect(await cancelRun(db, run.id)).toBe(true);
+    else expect(await claimRun(db, run.id, 'replacement')).toBe(2);
+    expect(signal!.aborted).toBe(false);
+    late.resolve(response);
+
+    await expect(running).resolves.toEqual({ kind: 'fenced' });
+    expect(await getRun(db, run.id)).toMatchObject({
+      status: action === 'cancel' ? 'cancelled' : 'running',
+      summary: null,
+    });
+    expect(await listRunEvents(db, run.id, { attempt: 1 })).toEqual([]);
+    expect(live.map((message) => message.kind)).toEqual(['phase', 'text']);
+  },
+);

@@ -1,10 +1,11 @@
 import { and, desc, eq, inArray, lt, sql } from 'drizzle-orm';
-import { runs } from './schema.ts';
+import { runEvents, runs } from './schema.ts';
 import type {
   CompleteRunInput,
   CreateRunInput,
   Db,
   ListRunsOptions,
+  NewRunEvent,
   Run,
   RunUsage,
 } from './types.ts';
@@ -79,13 +80,22 @@ export async function completeRun(
   id: string,
   attempt: number,
   input: CompleteRunInput,
+  finalEvent?: NewRunEvent,
 ): Promise<boolean> {
-  const rows = await db
-    .update(runs)
-    .set({ ...input, finishedAt: sql`now()` })
-    .where(fenced(id, attempt))
-    .returning({ id: runs.id });
-  return rows.length === 1;
+  const update = async (connection: Db) => {
+    const rows = await connection
+      .update(runs)
+      .set({ ...input, finishedAt: sql`now()` })
+      .where(fenced(id, attempt))
+      .returning({ id: runs.id });
+    return rows.length === 1;
+  };
+  if (!finalEvent) return update(db);
+  return db.transaction(async (tx) => {
+    if (!(await update(tx))) return false;
+    await tx.insert(runEvents).values({ ...finalEvent, runId: id, attempt });
+    return true;
+  });
 }
 
 export async function cancelRun(db: Db, id: string): Promise<boolean> {
