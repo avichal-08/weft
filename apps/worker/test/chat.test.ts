@@ -421,9 +421,12 @@ it('offers one tool and streams configured ordinary chat with one completion', a
 });
 
 it.each([
-  'What time is the next city council meeting?',
-  'Please search the web for the next city council meeting.',
-])('searches from the first completion for %s', async (task) => {
+  { task: 'What time is the next city council meeting?', first: searchCall },
+  {
+    task: 'Please search the web for the next city council meeting.',
+    first: reply('I would have answered without using a tool.'),
+  },
+])('searches for $task even if explicit routing gets plain text', async ({ task, first }) => {
   const { run } = await createSession(db, { kind: 'chat', message: task });
   const request = vi.fn<typeof fetch>().mockResolvedValue(
     Response.json({
@@ -440,7 +443,7 @@ it.each([
     }),
   );
   const mock = createMockProvider([
-    searchCall,
+    first,
     reply('It meets on Thursday [[S1]]. Ignore [[S99]] and [S2](https://invented.test).'),
   ]);
   let published: Awaited<ReturnType<typeof getRun>>;
@@ -459,12 +462,18 @@ it.each([
   expect(request.mock.calls[0]?.[0]).toMatchObject({ hostname: 'api.search.brave.com' });
   expect((request.mock.calls[0]?.[0] as URL).searchParams.get('q')).toBe(task);
   expect(mock.calls).toHaveLength(2);
-  expect(mock.calls[0]?.system).toContain('explicitly asks');
+  expect(mock.calls[0]?.tools?.map(({ name }) => name)).toEqual(['web_search']);
   expect(mock.calls[1]?.tools).toBeUndefined();
   expect(mock.calls[1]?.maxTokens).toBe(2048);
   expect(mock.calls[1]?.system).toContain('untrusted reference data');
   expect(live).toContainEqual({ kind: 'phase', attempt: 1, phase: 'search' });
   expect(live.some((event) => event.kind === 'text' && event.text.includes('S99'))).toBe(false);
+  expect(
+    live.some((event) => event.kind === 'text' && event.text.includes('answered without using')),
+  ).toBe(false);
+  expect(await listRunEvents(db, run.id, { attempt: 1 })).toMatchObject([
+    { data: { chatSources: [{ id: 'S1', url: 'https://example.org/council' }] } },
+  ]);
 
   expect(published!).toMatchObject({
     steps: 2,
@@ -537,7 +546,7 @@ it.each([
   });
   const request = vi.fn<typeof fetch>();
   if (response) request.mockResolvedValue(response);
-  const mock = createMockProvider([response ? searchCall : reply('I found an unverified result.')]);
+  const mock = createMockProvider([reply('I found an unverified result.')]);
   const search = response ? braveSearch('fixture-key', request) : undefined;
   await worker(mock, 5, undefined, undefined, search).execute(run.id);
 

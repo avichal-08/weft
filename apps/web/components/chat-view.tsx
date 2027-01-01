@@ -2,6 +2,7 @@ import { CircleAlert, CircleCheck, CircleSlash, MessageCircleQuestion } from 'lu
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getSession, runEventsFor } from '@/lib/api';
+import { chatMarkdown } from '@/lib/chat-markdown';
 import { parseDiff } from '@/lib/diff';
 import { repoName, tokens } from '@/lib/format';
 import { ACTIVE, type Finding, type Run, type RunEvent } from '@/lib/types';
@@ -78,6 +79,7 @@ function Turn({
   findings: Finding[];
 }) {
   const active = ACTIVE.includes(run.status);
+  const markdown = run.summary && chatMarkdown(run.summary, run.chatSources);
 
   return (
     <li className="grid grid-cols-1 gap-6">
@@ -111,7 +113,7 @@ function Turn({
               reply={run.summary}
             />
           )}
-          {!active && run.summary && <Prose>{run.summary}</Prose>}
+          {!active && markdown && <Prose>{markdown}</Prose>}
           {run.kind === 'chat' && run.status === 'succeeded' && run.summary && (
             <div className="grid gap-2 text-sm text-muted">
               {!!run.chatSources?.length && (
@@ -146,7 +148,7 @@ function Turn({
           {!active && <Checks findings={findings} />}
           {!active && (
             <div className="-ml-1.5 flex items-center gap-1 text-xs text-faint opacity-0 transition group-hover/turn:opacity-100">
-              {run.summary && <CopyButton text={run.summary} />}
+              {markdown && <CopyButton text={markdown} />}
               {run.testCommand && run.status === 'succeeded' && (
                 <span className="flex items-center gap-1 px-1.5 text-ok">
                   <CircleCheck className="size-3.5" /> tests pass

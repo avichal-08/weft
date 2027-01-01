@@ -58,6 +58,7 @@ export type LivePhase = {
 };
 
 export type LlmEventData = {
+  chatSources?: ChatSource[];
   stopReason?: string;
   usage?: { inputTokens: number; outputTokens: number; cacheReadTokens: number };
   latencyMs?: number;

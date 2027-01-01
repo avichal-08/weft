@@ -146,6 +146,7 @@ export async function executeRun(deps: WorkerDeps, runId: string): Promise<RunOu
     if (modelEvent) log(describeEvent(modelEvent));
     log(`timings: ${describeTimings(timings)}`);
     const finalEvent = modelEvent && toRunEvent(modelEvent, seq++);
+    if (finalEvent && outcome.chatSources) finalEvent.data.chatSources = outcome.chatSources;
     const recorded = await completeRun(
       db,
       runId,

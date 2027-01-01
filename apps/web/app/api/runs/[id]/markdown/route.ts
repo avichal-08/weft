@@ -1,4 +1,5 @@
 import { getRun } from '@/lib/api';
+import { chatMarkdown } from '../../../../../lib/chat-markdown';
 import { signedIn } from '@/lib/session';
 
 export async function GET(_request: Request, ctx: RouteContext<'/api/runs/[id]/markdown'>) {
@@ -17,7 +18,10 @@ export async function GET(_request: Request, ctx: RouteContext<'/api/runs/[id]/m
     const label = title.replace(/[\\[\]<>*_~`]/g, '\\$&');
     return '- [' + id + ' · ' + label + '](<' + url + '>)';
   });
-  const markdown = [run.summary, ...(links.length ? ['## Sources', links.join('\n')] : [])];
+  const markdown = [
+    chatMarkdown(run.summary, sources),
+    ...(links.length ? ['## Sources', links.join('\n')] : []),
+  ];
   return new Response(markdown.join('\n\n') + '\n', {
     headers: {
       'Content-Type': 'text/markdown; charset=utf-8',

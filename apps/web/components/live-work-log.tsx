@@ -4,11 +4,17 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { LivePhase, Run, RunEvent } from '@/lib/types';
 import { applyText, finalReply, streamingReply, type StepTexts, type TextChunk } from '@/lib/reply';
+import { chatMarkdown } from '@/lib/chat-markdown';
 import { MarkdownText } from './markdown';
 import { WorkLog } from './work-log';
 
 type Live = { attempt: number; events: RunEvent[]; phase: LivePhase | null; texts: StepTexts };
-type Done = { reply: string | null; finishedAt: string; status: Run['status'] | null };
+type Done = {
+  reply: string | null;
+  chatSources?: Run['chatSources'] | undefined;
+  finishedAt: string;
+  status: Run['status'] | null;
+};
 
 export function LiveWorkLog({
   runId,
@@ -64,8 +70,10 @@ export function LiveWorkLog({
     source.addEventListener('end', (e) => {
       const { status } = JSON.parse(e.data) as { status: Done['status'] };
       source.close();
+      const last = latest.current.at(-1);
       setDone({
         reply: finalReply(kind, status, latest.current, latestTexts.current),
+        chatSources: last?.type === 'llm' ? last.data.chatSources : undefined,
         finishedAt: new Date().toISOString(),
         status,
       });
@@ -92,7 +100,7 @@ export function LiveWorkLog({
           finishedAt={done.finishedAt}
           reply={done.reply}
         />
-        {done.reply && <MarkdownText>{done.reply}</MarkdownText>}
+        {done.reply && <MarkdownText>{chatMarkdown(done.reply, done.chatSources)}</MarkdownText>}
       </>
     );
   }

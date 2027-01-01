@@ -12,6 +12,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { chatMarkdown } from '@/lib/chat-markdown';
 import { describeStep, type StepLabel } from '@/lib/steps';
 import { elapsed } from '@/lib/format';
 import type { LivePhase, RunEvent, ToolEventData } from '@/lib/types';
@@ -187,7 +188,9 @@ export function WorkLog({
             <Step key={e.seq} data={e.data} />
           ) : (
             <div key={e.seq} className="px-2 py-1.5">
-              <MarkdownText size="sm">{e.data.text!.trim()}</MarkdownText>
+              <MarkdownText size="sm">
+                {chatMarkdown(e.data.text!.trim(), e.data.chatSources)}
+              </MarkdownText>
             </div>
           ),
         )}
