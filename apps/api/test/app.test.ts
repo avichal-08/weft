@@ -8,6 +8,7 @@ import {
   getSession,
   recordPullRequest,
   recallMemories,
+  type Memory,
 } from '@weft/db';
 import { reset, testDb, type TestDb } from '@weft/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -498,7 +499,8 @@ it('saves and lists explicit memories, including text-only notes during an outag
 
   const saved = await save('episodic', '  The warehouse had an outage.  ');
   expect(saved.status).toBe(201);
-  const { memory } = await saved.json();
+  type ApiMemory = Omit<Memory, 'createdAt'> & { createdAt: string };
+  const { memory } = (await saved.json()) as { memory: ApiMemory };
   expect(memory).toEqual({
     id: expect.any(String),
     kind: 'episodic',
@@ -511,7 +513,7 @@ it('saves and lists explicit memories, including text-only notes during an outag
   ]);
   const listed = await fetch(base + '/memories');
   expect(listed.headers.get('cache-control')).toBe('no-store');
-  expect((await listed.json()).memories).toContainEqual(memory);
+  expect(((await listed.json()) as { memories: ApiMemory[] }).memories).toContainEqual(memory);
   expect(await recallMemories(db, 'warehouse')).toMatchObject([{ id: memory.id }]);
   expect((await fetch(base + '/memories/' + memory.id, { method: 'DELETE' })).status).toBe(200);
   expect(await recallMemories(db, 'warehouse')).toEqual([]);
