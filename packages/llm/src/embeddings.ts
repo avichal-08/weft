@@ -55,7 +55,7 @@ export async function tryEmbed(backend: Embedder, text: string, signal?: AbortSi
       !Array.isArray(vector) ||
       vector.length !== backend.dimensions ||
       !vector.every((n) => typeof n === 'number' && Number.isFinite(Math.fround(n))) ||
-      !vector.some((n) => Math.fround(n) !== 0)
+      !vector.some((n: unknown) => typeof n === 'number' && Math.fround(n) !== 0)
     )
       return undefined;
     return { model: backend.model, vector: vector as number[] };
