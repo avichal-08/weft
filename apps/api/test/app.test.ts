@@ -2,6 +2,7 @@ import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import {
   appendRunEvents,
+  claimDueSchedule,
   claimRun,
   completeRun,
   getRun,
@@ -132,6 +133,53 @@ describe('schedule operations', () => {
     expect((await post('/schedules/164e1241-f835-491c-895e-63bb9dca51bc/pause', {})).status).toBe(
       404,
     );
+  });
+
+  it('keeps both daily results reachable after the later occurrence runs', async () => {
+    const created = await post('/schedules', input);
+    expect(created.status).toBe(201);
+    const { id } = created.body.schedule as { id: string };
+
+    async function finishOccurrence(time: string, summary: string) {
+      const intendedAt = new Date(time);
+      const runId = (await claimDueSchedule(db, intendedAt))!;
+      const attempt = (await claimRun(db, runId, 'test-worker'))!;
+      expect(await completeRun(db, runId, attempt, { status: 'succeeded', summary })).toBe(true);
+      const run = (await getRun(db, runId))!;
+      return {
+        intendedAt: intendedAt.toISOString(),
+        runId,
+        sessionId: run.sessionId,
+        status: run.status,
+      };
+    }
+
+    const first = await finishOccurrence(input.firstRunAt, 'First result');
+    const latest = await finishOccurrence('2026-05-02T09:30:00Z', 'Later result');
+    expect((await post(`/schedules/${id}/pause`, {})).status).toBe(200);
+    expect((await api('/schedules')).body.schedules).toMatchObject([
+      { id, nextRunAt: null, latest },
+    ]);
+
+    const history = `/schedules/${id}/occurrences?limit=1`;
+    const newestPage = await api(history);
+    expect(newestPage.status).toBe(200);
+    expect(newestPage.body).toMatchObject({ occurrences: [latest], nextBefore: latest.intendedAt });
+    const { nextBefore } = newestPage.body as { nextBefore: string };
+    const olderPage = await api(`${history}&before=${encodeURIComponent(nextBefore)}`);
+    expect(olderPage.status).toBe(200);
+    expect(olderPage.body).toMatchObject({ occurrences: [first], nextBefore: null });
+
+    const [firstChat, latestChat] = await Promise.all([
+      api(`/sessions/${first.sessionId}`),
+      api(`/sessions/${latest.sessionId}`),
+    ]);
+    expect(firstChat.body.session).toMatchObject({
+      turns: [{ id: first.runId, summary: 'First result' }],
+    });
+    expect(latestChat.body.session).toMatchObject({
+      turns: [{ id: latest.runId, summary: 'Later result' }],
+    });
   });
 
   it('requires a UTC timestamp and a repo-free prompt', async () => {

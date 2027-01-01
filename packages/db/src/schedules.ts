@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, getTableColumns, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, inArray, isNull, lt, lte, sql } from 'drizzle-orm';
 import { runs, scheduleOccurrences, schedules } from './schema.ts';
 import { insertSessionWithRun } from './sessions.ts';
 import type { Db } from './types.ts';
@@ -26,14 +26,16 @@ export async function pauseSchedule(db: Db, id: string): Promise<Schedule | unde
   return schedule;
 }
 
+const occurrenceRun = {
+  intendedAt: scheduleOccurrences.intendedAt,
+  runId: runs.id,
+  sessionId: runs.sessionId,
+  status: runs.status,
+};
+
 export function listSchedules(db: Db) {
   const latest = db
-    .select({
-      intendedAt: scheduleOccurrences.intendedAt,
-      runId: runs.id,
-      sessionId: runs.sessionId,
-      status: runs.status,
-    })
+    .select(occurrenceRun)
     .from(scheduleOccurrences)
     .innerJoin(runs, eq(runs.id, scheduleOccurrences.runId))
     .where(eq(scheduleOccurrences.scheduleId, schedules.id))
@@ -54,6 +56,34 @@ export function listSchedules(db: Db) {
     .from(schedules)
     .leftJoinLateral(latest, sql`true`)
     .orderBy(desc(schedules.createdAt), desc(schedules.id));
+}
+
+export async function listScheduleOccurrences(
+  db: Db,
+  id: string,
+  { before, limit }: { before: Date | undefined; limit: number },
+) {
+  const [schedule] = await db
+    .select({ id: schedules.id, message: schedules.message })
+    .from(schedules)
+    .where(eq(schedules.id, id));
+  if (!schedule) return undefined;
+
+  const rows = await db
+    .select(occurrenceRun)
+    .from(scheduleOccurrences)
+    .innerJoin(runs, eq(runs.id, scheduleOccurrences.runId))
+    .where(
+      and(
+        eq(scheduleOccurrences.scheduleId, id),
+        before && lt(scheduleOccurrences.intendedAt, before),
+      ),
+    )
+    .orderBy(desc(scheduleOccurrences.intendedAt))
+    .limit(limit + 1);
+  const occurrences = rows.slice(0, limit);
+  const nextBefore = rows.length > limit ? occurrences.at(-1)!.intendedAt : null;
+  return { schedule, occurrences, nextBefore };
 }
 
 export async function claimDueSchedule(db: Db, now: Date): Promise<string | undefined> {

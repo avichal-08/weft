@@ -18,6 +18,7 @@ import {
   listRuns,
   listSessions,
   listSchedules,
+  listScheduleOccurrences,
   pauseSchedule,
 } from '@weft/db';
 import express, { type ErrorRequestHandler, type Express } from 'express';
@@ -32,6 +33,7 @@ import {
   listEventsQuery,
   listRunsQuery,
   listSessionsQuery,
+  listScheduleOccurrencesQuery,
   runIdParam,
   sendMessageBody,
   streamQuery,
@@ -108,6 +110,17 @@ export function createApp(deps: AppDeps): Express {
 
   app.get('/schedules', async (_req, res) => {
     res.set('Cache-Control', 'no-store').json({ schedules: await listSchedules(deps.db) });
+  });
+
+  app.get('/schedules/:id/occurrences', async (req, res) => {
+    const { id } = runIdParam.parse(req.params);
+    const { before, limit } = listScheduleOccurrencesQuery.parse(req.query);
+    const history = await listScheduleOccurrences(deps.db, id, { before, limit });
+    if (!history) {
+      res.status(404).json({ error: 'not_found' });
+      return;
+    }
+    res.set('Cache-Control', 'no-store').json(history);
   });
 
   app.post('/schedules', async (req, res) => {

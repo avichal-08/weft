@@ -56,13 +56,20 @@ export const createSessionBody = z.preprocess(
   ]),
 );
 
+const utcDateTime = z.iso
+  .datetime()
+  .transform((value) => new Date(value))
+  .refine((date) => date.getUTCFullYear() >= 1, 'Enter a valid UTC date and time.');
+
 export const createScheduleBody = z.strictObject({
   message: message.refine((text) => !text.includes('\0')),
   cadence: z.enum(['once', 'daily']),
-  firstRunAt: z.iso
-    .datetime()
-    .transform((value) => new Date(value))
-    .refine((date) => date.getUTCFullYear() >= 1, 'Enter a valid UTC date and time.'),
+  firstRunAt: utcDateTime,
+});
+
+export const listScheduleOccurrencesQuery = z.object({
+  before: utcDateTime.optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 
 export const sendMessageBody = z.strictObject({ message, mode });

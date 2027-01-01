@@ -44,6 +44,7 @@ export {
   claimDueSchedule,
   createSchedule,
   listActiveScheduledRunIds,
+  listScheduleOccurrences,
   listSchedules,
   pauseSchedule,
 } from './schedules.ts';

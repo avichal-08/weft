@@ -1,15 +1,11 @@
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { AutoRefresh } from '@/components/auto-refresh';
-import { StatusBadge } from '@/components/status-badge';
 import { listSchedules } from '@/lib/api';
 import { requireSession } from '@/lib/session';
 import { ACTIVE } from '@/lib/types';
 import { CreateScheduleForm, PauseScheduleForm } from './forms';
-
-function UtcTime({ value }: { value: string }) {
-  return <time dateTime={value}>{value.slice(0, 16).replace('T', ' ')} UTC</time>;
-}
+import { OccurrenceDetails, UtcTime } from './occurrence';
 
 async function ScheduleContent() {
   await requireSession();
@@ -53,25 +49,21 @@ async function ScheduleContent() {
                       'Run created'
                     )}
                   </p>
-                  {latest?.sessionId && (
-                    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                      <span className="text-muted">
-                        Latest run <UtcTime value={latest.intendedAt} />
-                      </span>
-                      <StatusBadge status={latest.status} />
-                      <Link className="underline" href={`/sessions/${latest.sessionId}`}>
-                        Open chat
-                      </Link>
-                      <Link
-                        className="underline"
-                        href={`/sessions/${latest.sessionId}#result-${latest.runId}`}
-                      >
-                        View result
-                      </Link>
+                  {latest && (
+                    <div className="mt-3">
+                      <OccurrenceDetails occurrence={latest} prefix="Latest run" />
                     </div>
                   )}
                 </div>
-                {nextRunAt && <PauseScheduleForm id={id} />}
+                <div className="grid justify-items-end gap-1">
+                  <Link
+                    href={`/schedules/${id}`}
+                    className="rounded-lg px-2 py-1 text-sm text-muted hover:bg-surface-2 hover:text-fg"
+                  >
+                    Run history
+                  </Link>
+                  {nextRunAt && <PauseScheduleForm id={id} />}
+                </div>
               </li>
             ))}
           </ul>
